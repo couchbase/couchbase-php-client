@@ -32,7 +32,7 @@ jobs:
           submodules: recursive
           fetch-depth: 0
           fetch-tags: true
-      - uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+      - uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
         with:
           max-size: 2G
           key: ${{ github.job }}
@@ -120,7 +120,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: scripts-${{ needs.source.outputs.extension_version }}
-      - uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+      - uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
         with:
           max-size: 2G
           key: ${{ github.job }}-${{ matrix.php }}
@@ -256,7 +256,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: scripts-${{ needs.source.outputs.extension_version }}
-      - uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+      - uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
         with:
           max-size: 2G
           key: ${{ github.job }}-${{ matrix.php }}
@@ -375,7 +375,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: scripts-${{ needs.source.outputs.extension_version }}
-      - uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+      - uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
         with:
           max-size: 2G
           key: ${{ github.job }}-${{ matrix.php }}-${{ matrix.ts }}
@@ -460,21 +460,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - image: php:8.2-cli@sha256:604de2f0cba9e9dde16cf717c2f03b0948c99949bdf7c11cdf76326e0da7d2ea
+          - image: php:8.2-cli@sha256:82eed64c00d19d2903de7f2ee86d37a9e960d4870947dc16c2f555594f472cbd
             archive: php8.2-nts-linux-x86_64
-          - image: php:8.3-cli@sha256:628102249d93494233b54490b785f12db9cd60f4dc89416dfca15973f2125f10
+          - image: php:8.3-cli@sha256:a59cecda6bd7ba9b117d3f1047963fdd6e04f8a87012401831ef3caf44324f9a
             archive: php8.3-nts-linux-x86_64
-          - image: php:8.4-cli@sha256:d63e8b80cd4c6cfd01cfa7c910522e299cdc7ca1a2b6d6563db48df3c17e6c55
+          - image: php:8.4-cli@sha256:150f2510d8d74a01a9dffa2fcaf1ec59050b9b8d6cf5c29ffa32b668f4fa0f01
             archive: php8.4-nts-linux-x86_64
-          - image: php:8.5-cli@sha256:50956f094e90a716d43bea28087d447555ad80510e386ab8c9c10d8c70d781a9
+          - image: php:8.5-cli@sha256:e33c9c494e41d56e18c4e9609b98dbdeac68682916cd7d2917582492a6e15618
             archive: php8.5-nts-linux-x86_64
-          - image: php:8.2-cli-alpine@sha256:212a8b65f28529edcff248b9140edfac3ed8d651917e0eedb1fe6d3fa6950493
+          - image: php:8.2-cli-alpine@sha256:f6e1667c967874b9406afd8bab509b2500fd5085187703b07f7d27d6255d9c4e
             archive: php82-nts-linux-musl-x86_64
-          - image: php:8.3-cli-alpine@sha256:66e726c387bd539888c3d05f4e2c8b03c85566805a02476fdfb7ca8d3592c2db
+          - image: php:8.3-cli-alpine@sha256:6af812ec8035623727a7a9bfa41c6e8838e93dcad82e9119f33d9da130c5a472
             archive: php83-nts-linux-musl-x86_64
-          - image: php:8.4-cli-alpine@sha256:b58f9a66fe9734250fc42818edc77d679a071a83cefdcda87b21b668a91094b1
+          - image: php:8.4-cli-alpine@sha256:d64c04fbee7a93c48226fe40380b5e121856d90739dadb7c74574f9995338700
             archive: php84-nts-linux-musl-x86_64
-          - image: php:8.5-cli-alpine@sha256:d1fbbe78850d1eb9aa8f7da652ec5db61eb4c9377c8215cf5e23f3b528ed4f2b
+          - image: php:8.5-cli-alpine@sha256:b9d7db51a2b83c41420ba04de0b90e6078d4b6440e5cc480fc4dc51b18e0b6db
             archive: php85-nts-linux-musl-x86_64
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -531,7 +531,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: scripts-${{ needs.source.outputs.extension_version }}
-      - uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+      - uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
         with:
           max-size: 2G
           key: ${{ github.job }}-${{ matrix.php }}-${{ matrix.ts }}
@@ -639,7 +639,7 @@ jobs:
             echo "::warning::every registry refused the pull, next round in ${delay} s"
             sleep "${delay}"
           done
-      - uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+      - uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
         with:
           max-size: 2G
           key: ${{ github.job }}-${{ matrix.php }}
@@ -805,21 +805,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - image: php:8.2-cli@sha256:604de2f0cba9e9dde16cf717c2f03b0948c99949bdf7c11cdf76326e0da7d2ea
+          - image: php:8.2-cli@sha256:82eed64c00d19d2903de7f2ee86d37a9e960d4870947dc16c2f555594f472cbd
             archive: php8.2-nts-linux-aarch64
-          - image: php:8.3-cli@sha256:628102249d93494233b54490b785f12db9cd60f4dc89416dfca15973f2125f10
+          - image: php:8.3-cli@sha256:a59cecda6bd7ba9b117d3f1047963fdd6e04f8a87012401831ef3caf44324f9a
             archive: php8.3-nts-linux-aarch64
-          - image: php:8.4-cli@sha256:d63e8b80cd4c6cfd01cfa7c910522e299cdc7ca1a2b6d6563db48df3c17e6c55
+          - image: php:8.4-cli@sha256:150f2510d8d74a01a9dffa2fcaf1ec59050b9b8d6cf5c29ffa32b668f4fa0f01
             archive: php8.4-nts-linux-aarch64
-          - image: php:8.5-cli@sha256:50956f094e90a716d43bea28087d447555ad80510e386ab8c9c10d8c70d781a9
+          - image: php:8.5-cli@sha256:e33c9c494e41d56e18c4e9609b98dbdeac68682916cd7d2917582492a6e15618
             archive: php8.5-nts-linux-aarch64
-          - image: php:8.2-cli-alpine@sha256:212a8b65f28529edcff248b9140edfac3ed8d651917e0eedb1fe6d3fa6950493
+          - image: php:8.2-cli-alpine@sha256:f6e1667c967874b9406afd8bab509b2500fd5085187703b07f7d27d6255d9c4e
             archive: php82-nts-linux-musl-aarch64
-          - image: php:8.3-cli-alpine@sha256:66e726c387bd539888c3d05f4e2c8b03c85566805a02476fdfb7ca8d3592c2db
+          - image: php:8.3-cli-alpine@sha256:6af812ec8035623727a7a9bfa41c6e8838e93dcad82e9119f33d9da130c5a472
             archive: php83-nts-linux-musl-aarch64
-          - image: php:8.4-cli-alpine@sha256:b58f9a66fe9734250fc42818edc77d679a071a83cefdcda87b21b668a91094b1
+          - image: php:8.4-cli-alpine@sha256:d64c04fbee7a93c48226fe40380b5e121856d90739dadb7c74574f9995338700
             archive: php84-nts-linux-musl-aarch64
-          - image: php:8.5-cli-alpine@sha256:d1fbbe78850d1eb9aa8f7da652ec5db61eb4c9377c8215cf5e23f3b528ed4f2b
+          - image: php:8.5-cli-alpine@sha256:b9d7db51a2b83c41420ba04de0b90e6078d4b6440e5cc480fc4dc51b18e0b6db
             archive: php85-nts-linux-musl-aarch64
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1042,7 +1042,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: scripts-${{ needs.source.outputs.extension_version }}
-      - uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+      - uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
         with:
           max-size: 2G
           key: ${{ github.job }}-${{ matrix.php }}-${{ matrix.ts }}
@@ -1197,7 +1197,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: scripts-${{ needs.source.outputs.extension_version }}
-      - uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+      - uses: hendrikmuhs/ccache-action@c8eb9d11a6190c4bad1cf7dbe822b648672895ae # v1.2.27
         with:
           max-size: 2G
           key: ${{ github.job }}-${{ matrix.php }}-${{ matrix.ts }}
