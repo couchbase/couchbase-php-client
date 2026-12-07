@@ -142,8 +142,42 @@ abort "Unable to find the module. Candidates: #{module_location_candidates.inspe
 
 extra_php_args = ["-d", "extension=#{ext}"]
 
-tests = ARGV.to_a
-tests << File.join(project_root, "tests") if tests.empty?
+def find_test_method_at_line(file_path, line_number)
+  return nil unless File.file?(file_path)
+
+  methods = []
+  File.foreach(file_path).with_index(1) do |line, idx|
+    if (match = line.match(/\bfunction\s+(\w+)\s*\(/))
+      methods << {name: match[1], line: idx}
+    end
+  end
+
+  method = methods.reverse_each.find { |m| m[:line] <= line_number }
+  method && method[:name].start_with?("test") ? method[:name] : nil
+end
+
+def parse_test_arg(arg, project_root)
+  return [arg] if arg.start_with?("-")
+
+  match = arg.match(/\A(.+):(\d+)\z/)
+  return [arg] unless match
+
+  file_path = File.expand_path(match[1], project_root)
+  return [arg] unless File.file?(file_path)
+
+  method_name = find_test_method_at_line(file_path, match[2].to_i)
+  if method_name
+    ["--filter", "/::#{Regexp.escape(method_name)}($| )/", file_path]
+  else
+    [file_path]
+  end
+end
+
+tests = ARGV.flat_map { |arg| parse_test_arg(arg, project_root) }
+has_test_path = tests.any? do |arg|
+  !arg.start_with?("-") && File.exist?(File.expand_path(arg, project_root))
+end
+tests << File.join(project_root, "tests") if tests.empty? || (tests.any? { |arg| arg.start_with?("-") } && !has_test_path)
 results_xml = File.join(project_root, "results.xml")
 
 logs_dir = File.join(project_root, "logs")
