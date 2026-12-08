@@ -381,8 +381,6 @@ class BucketManagerTest extends Helpers\CouchbaseTestCase
 
     public function testCreateBucketConflictResolutionSeqNo()
     {
-        $this->skipIfCaves();
-
         $settings = new BucketSettings($this->bucketName);
         $settings->setBucketType(BucketType::COUCHBASE)->setConflictResolutionType(ConflictResolutionType::SEQUENCE_NUMBER);
         $this->manager->createBucket($settings);

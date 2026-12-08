@@ -120,7 +120,6 @@ class KeyValueUpsertTest extends Helpers\CouchbaseTestCase
 
     public function testUpsertAcceptsLegacyDurabilityPersistToActive()
     {
-        $this->skipIfCaves();
         $id = $this->uniqueId("upsert-legacy-durability-active");
         $this->upsertWithLegacyDurability($id, ["persistTo" => PersistTo::ACTIVE]);
         $this->assertNotNull($this->defaultCollection()->get($id)->cas());

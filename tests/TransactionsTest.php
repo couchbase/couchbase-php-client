@@ -410,7 +410,6 @@ class TransactionsTest extends Helpers\CouchbaseTestCase
 
     public function testBinaryTransactionsFeatureNotAvailable()
     {
-        $this->skipIfCaves();
         $this->skipIfUnsupported(!$this->version()->supportsBinaryTransactions());
 
         $testKey = $this->uniqueId();

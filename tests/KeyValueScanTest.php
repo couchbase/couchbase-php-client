@@ -81,11 +81,31 @@ class KeyValueScanTest extends Helpers\CouchbaseTestCase
 
         $this->collection = $defaultScope->collection($collectionName);
         $options = UpsertOptions::build()->durabilityLevel(DurabilityLevel::MAJORITY_AND_PERSIST_TO_ACTIVE);
+        $entries = [];
         for ($i = 0; $i < 100; $i++) {
             $s = str_pad((string)$i, 2, "0", STR_PAD_LEFT);
             $id = $this->sharedPrefix . "-" . $s;
-            $this->collection->upsert($id, ['num' => $s], $options);
+            $entries[] = [$id, ['num' => $s]];
             $this->testIds[] = $id;
+        }
+        $state = new MutationState();
+        foreach ($this->collection->upsertMulti($entries, $options) as $result) {
+            if ($result->error() != null) {
+                throw $result->error();
+            }
+            $state->add($result);
+        }
+        if (!self::env()->useCaves() && $this->version()->supportsRangeScan()) {
+            // SyncWrite durability persists the prepare; wait for commits to become visible to range scans.
+            $barrier = $this->collection->scan(
+                new RangeScan(
+                    ScanTerm::build($this->sharedPrefix . "-00"),
+                    ScanTerm::build($this->sharedPrefix . "-00")
+                ),
+                ScanOptions::build()->idsOnly(true)->consistentWith($state)
+            );
+            foreach ($barrier as $_) {
+            }
         }
     }
 

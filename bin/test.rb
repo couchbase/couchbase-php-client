@@ -97,7 +97,7 @@ build_root = File.join(project_root, "build")
 
 caves_binary = File.join(build_root, windows? ? "gocaves.exe" : "gocaves")
 unless File.file?(caves_binary)
-  caves_version = "v0.0.1-78"
+  caves_version = "v0.0.1-104"
   basename =
     case RbConfig::CONFIG["target_os"]
     when /darwin/
@@ -115,7 +115,12 @@ unless File.file?(caves_binary)
         "gocaves-linux-amd64"
       end
     when /mingw/
-      "gocaves-windows.exe"
+      case RbConfig::CONFIG["arch"]
+      when /aarch64|arm64/
+        "gocaves-windows-arm64.exe"
+      else
+        "gocaves-windows.exe"
+      end
     else
       abort(format('unexpected architecture, please update "%<this_file>s", your target_os="%<os>s", arch="%<arch>s"',
                    this_file: File.realpath(__FILE__),

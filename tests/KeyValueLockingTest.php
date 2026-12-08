@@ -94,7 +94,6 @@ class KeyValueLockingTest extends Helpers\CouchbaseTestCase
     public function testFailFastRetryStrategyDoesNotRetryLockedDocument()
     {
         $this->skipIfProtostellar();
-        $this->skipIfCaves();
         $id = $this->uniqueId("foo");
         $other = $this->uniqueId("bar");
         $collection = $this->defaultCollection();

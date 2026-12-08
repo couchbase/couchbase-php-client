@@ -50,7 +50,6 @@ class ServerVersionTest extends Helpers\CouchbaseTestCase
     public function testRuntimeVersion()
     {
         $this->skipIfProtostellar();
-        $this->skipIfCaves();
 
         $cluster = $this->connectCluster();
         $versionString = $cluster->version($this->env()->bucketName());
