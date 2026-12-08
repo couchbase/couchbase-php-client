@@ -44,8 +44,10 @@ use Couchbase\Cluster;
 use Couchbase\ClusterInterface;
 use Couchbase\ClusterOptions;
 use Couchbase\CollectionInterface;
-use Couchbase\WanDevelopmentProfile;
+use Couchbase\Exception\BucketNotFoundException;
 use Couchbase\Exception\CouchbaseException;
+use Couchbase\WaitUntilReadyOptions;
+use Couchbase\WanDevelopmentProfile;
 
 use Exception;
 use PHPUnit\Framework\TestCase;
@@ -74,6 +76,7 @@ class CouchbaseTestCase extends TestCase
 
     public function connectCluster(?ClusterOptions $options = null): ClusterInterface
     {
+        self::env()->ensureClusterReady();
         if ($options == null) {
             $options = new ClusterOptions();
         }
@@ -106,6 +109,35 @@ class CouchbaseTestCase extends TestCase
             $name = self::env()->bucketName();
         }
         return $this->connectCluster()->bucket($name);
+    }
+
+    public function waitUntilBucketReady(
+        string $bucketName,
+        int $timeoutMilliseconds = 30_000,
+        ?WaitUntilReadyOptions $options = null
+    ): BucketInterface
+    {
+        $deadline = microtime(true) + ($timeoutMilliseconds / 1000.0);
+        $cluster = $this->connectCluster();
+
+        while (true) {
+            try {
+                $bucket = $cluster->bucket($bucketName);
+                break;
+            } catch (BucketNotFoundException $ex) {
+                if (microtime(true) >= $deadline) {
+                    throw $ex;
+                }
+                usleep(100_000);
+            }
+        }
+
+        if (!$this->isProtostellar()) {
+            $remainingMillis = max(1, (int) ceil(($deadline - microtime(true)) * 1000.0));
+            $bucket->waitUntilReady($remainingMillis, $options);
+        }
+
+        return $bucket;
     }
 
     public function defaultCollection(?string $bucketName = null): CollectionInterface

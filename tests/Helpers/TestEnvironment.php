@@ -24,6 +24,8 @@ include_once __DIR__ . "/Caves.php";
 include_once __DIR__ . "/ServerVersion.php";
 include_once __DIR__ . "/ConsistencyUtils.php";
 
+use Couchbase\Cluster;
+use Couchbase\ClusterOptions;
 use Couchbase\PasswordAuthenticator;
 use Exception;
 use RuntimeException;
@@ -38,6 +40,7 @@ class TestEnvironment
     private string $bucketName;
     private ServerVersion $version;
     private ConsistencyUtils $consistencyUtils;
+    private bool $clusterReady = false;
 
     private static function checkExtension(string $name)
     {
@@ -133,7 +136,24 @@ class TestEnvironment
         if ($this->useCaves()) {
             $this->caves->stop();
             $this->connectionString = null;
+            $this->clusterReady = false;
         }
+    }
+
+    public function ensureClusterReady(int $timeoutMilliseconds = 30_000): void
+    {
+        if ($this->clusterReady || $this->useProtostellar()) {
+            return;
+        }
+        $options = new ClusterOptions();
+        $options->authenticator($this->buildPasswordAuthenticator());
+        if (getenv("TEST_USE_WAN_DEVELOPMENT_PROFILE") == "true") {
+            $options->applyProfile("wan_development");
+        }
+        $cluster = Cluster::connect($this->connectionString(), $options);
+        $cluster->waitUntilReady($timeoutMilliseconds);
+        $cluster->bucket($this->bucketName)->waitUntilReady($timeoutMilliseconds);
+        $this->clusterReady = true;
     }
 
     public function connectionString(): string

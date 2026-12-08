@@ -56,6 +56,7 @@ class QueryIndexManagerTest extends Helpers\CouchbaseTestCase
         $settings->setBucketType(BucketType::COUCHBASE);
         $this->bucketManager->createBucket($settings);
         $this->consistencyUtil()->waitUntilBucketPresent($bucketName);
+        $this->waitUntilBucketReady($bucketName);
 
         $deadline = time() + 20; /* 20 seconds from now */
 
