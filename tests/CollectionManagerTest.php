@@ -2,7 +2,6 @@
 
 use Couchbase\Exception\CollectionExistsException;
 use Couchbase\Exception\CollectionNotFoundException;
-use Couchbase\Exception\CouchbaseException;
 use Couchbase\Exception\FeatureNotAvailableException;
 use Couchbase\Exception\InvalidArgumentException;
 use Couchbase\Exception\ScopeExistsException;
@@ -282,21 +281,7 @@ class CollectionManagerTest extends Helpers\CouchbaseTestCase
         $bucketSettings = BucketSettings::build($bucketName)->setStorageBackend(StorageBackend::MAGMA)->setRamQuotaMb(1024);
         $bucketManager->createBucket($bucketSettings);
         $this->consistencyUtil()->waitUntilBucketPresent($bucketName);
-
-        $deadline = time() + 5; /* 5 seconds from now */
-        while (true) {
-            try {
-                $bucketManager->getBucket($bucketName);
-                $collectionManager = $this->openBucket($bucketName)->collections();
-                break;
-            } catch (CouchbaseException $ex) {
-                printf("Error getting bucket: %s, %s", $ex->getMessage(), var_export($ex->getContext(), true));
-                if (time() > $deadline) {
-                    $this->assertFalse("timed out waiting to get bucket");
-                }
-                sleep(1);
-            }
-        }
+        $collectionManager = $this->waitUntilBucketReady($bucketName)->collections();
 
         $collectionManager->createScope($scopeName);
         $this->consistencyUtil()->waitUntilScopePresent($bucketName, $scopeName);

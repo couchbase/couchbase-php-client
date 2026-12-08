@@ -37,16 +37,7 @@ class ViewTest extends Helpers\CouchbaseTestCase
 
         $this->bucketManager->createBucket($settings);
         $this->consistencyUtil()->waitUntilBucketPresent($this->bucketName);
-
-        while (true) {
-            sleep(1);
-            try {
-                $this->collection = $this->openBucket($this->bucketName)->defaultCollection();
-                break;
-            } catch (BucketNotFoundException $ex) {
-                // do nothing
-            }
-        }
+        $this->collection = $this->waitUntilBucketReady($this->bucketName)->defaultCollection();
     }
 
     public function tearDown(): void
