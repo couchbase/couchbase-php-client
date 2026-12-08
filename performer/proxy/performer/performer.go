@@ -60,6 +60,7 @@ func (ts *Performer) PerformerCapsFetch(context.Context, *performer.PerformerCap
 		protoSDK.Caps_SDK_DOCUMENT_NOT_LOCKED,
 		protoSDK.Caps_SDK_LOOKUP_IN,
 		protoSDK.Caps_SDK_LOOKUP_IN_REPLICAS,
+		protoSDK.Caps_SDK_SUBDOC_INCREASED_MAX_PATHS,
 		// Not ..._SELECTED_SERVER_GROUP_OR_ALL_AVAILABLE: the PHP SDK has no such mode.
 		protoSDK.Caps_SDK_ZONE_AWARE_READ_FROM_REPLICA,
 		protoSDK.Caps_SDK_KV_RANGE_SCAN,
