@@ -1,6 +1,5 @@
 *.core
 *.dep
-*.dep
 *.lo
 *.loT
 *.o
@@ -38,7 +37,6 @@
 /configure.in
 /configure.js
 /couchbase.la
-/docs/
 /include/
 /install-sh
 /libtool
@@ -59,4 +57,3 @@ php_test_results_*.txt
 results.xml
 /src/cmake/pecl_package.cmake
 /src/deps/cache
-/package.xml

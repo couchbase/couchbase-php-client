@@ -1,7 +1,15 @@
 /*.yaml export-ignore
 /.* export-ignore
+/90-couchbase.ini export-ignore
+/Makefile.frag export-ignore
 /bin export-ignore
 /compile_commands.json export-ignore
+/config.m4 export-ignore
+/config.w32 export-ignore
+/docker export-ignore
+/docs export-ignore
+/package.xml.in export-ignore
+/performer export-ignore
+/phpcs.xml export-ignore
 /src export-ignore
 /tests export-ignore
-/performer export-ignore

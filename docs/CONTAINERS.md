@@ -40,7 +40,7 @@ and load side by side. That is not supported, because the modules share one proc
 
 ## Building an image
 
-[`docker/Dockerfile`](docker/Dockerfile) installs a release archive into an
+[`docker/Dockerfile`](../docker/Dockerfile) installs a release archive into an
 [official PHP image](https://hub.docker.com/_/php). The archive must match the PHP version of the
 image and its C library:
 
