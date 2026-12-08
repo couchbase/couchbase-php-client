@@ -49,12 +49,16 @@
 #include <core/utils/connection_string.hxx>
 #include <core/utils/json.hxx>
 
+#include <couchbase/bucket.hxx>
 #include <couchbase/cluster.hxx>
+#include <couchbase/cluster_state.hxx>
 #include <couchbase/codec/tao_json_serializer.hxx>
 #include <couchbase/collection.hxx>
 #include <couchbase/mutation_token.hxx>
 #include <couchbase/retry_reason.hxx>
+#include <couchbase/service_type.hxx>
 #include <couchbase/tls_verify_mode.hxx>
+#include <couchbase/wait_until_ready_options.hxx>
 
 #include <spdlog/fmt/bundled/core.h>
 
@@ -65,6 +69,38 @@ namespace couchbase::php
 
 namespace
 {
+template<typename ServiceType>
+auto
+parse_service_types(const zval* options, std::set<ServiceType>& out) -> core_error_info
+{
+  std::vector<std::string> service_types;
+  if (auto e = cb_assign_vector_of_strings(service_types, options, "serviceTypes"); e.ec) {
+    return e;
+  }
+  for (const auto& service_type : service_types) {
+    if (service_type == "kv") {
+      out.emplace(ServiceType::key_value);
+    } else if (service_type == "query") {
+      out.emplace(ServiceType::query);
+    } else if (service_type == "analytics") {
+      out.emplace(ServiceType::analytics);
+    } else if (service_type == "search") {
+      out.emplace(ServiceType::search);
+    } else if (service_type == "views") {
+      out.emplace(ServiceType::view);
+    } else if (service_type == "mgmt") {
+      out.emplace(ServiceType::management);
+    } else if (service_type == "eventing") {
+      out.emplace(ServiceType::eventing);
+    } else {
+      return { errc::common::invalid_argument,
+               ERROR_LOCATION,
+               fmt::format("invalid value used for service type: {}", service_type) };
+    }
+  }
+  return {};
+}
+
 auto
 retry_reason_to_string(retry_reason reason) -> std::string
 {
@@ -626,6 +662,16 @@ public:
       barrier->set_value(std::move(resp));
     });
     return { {}, f.get() };
+  }
+
+  auto wait_until_ready(std::optional<std::string> bucket_name,
+                        std::chrono::milliseconds timeout,
+                        const couchbase::wait_until_ready_options& options) -> couchbase::error
+  {
+    if (bucket_name) {
+      return public_api().bucket(*bucket_name).wait_until_ready(timeout, options).get();
+    }
+    return public_api().wait_until_ready(timeout, options).get();
   }
 
   auto collection(std::string_view bucket, std::string_view scope, std::string_view collection)
@@ -3103,33 +3149,9 @@ connection_handle::ping(zval* return_value, const zval* options) -> core_error_i
   if (auto e = cb_assign_string(bucket_name, options, "bucketName"); e.ec) {
     return e;
   }
-  std::vector<std::string> service_types;
-  if (auto e = cb_assign_vector_of_strings(service_types, options, "serviceTypes"); e.ec) {
-    return e;
-  }
   std::set<core::service_type> cb_services{};
-  if (!service_types.empty()) {
-    for (const auto& service_type : service_types) {
-      if (service_type == "kv") {
-        cb_services.emplace(core::service_type::key_value);
-      } else if (service_type == "query") {
-        cb_services.emplace(core::service_type::query);
-      } else if (service_type == "analytics") {
-        cb_services.emplace(core::service_type::analytics);
-      } else if (service_type == "search") {
-        cb_services.emplace(core::service_type::search);
-      } else if (service_type == "views") {
-        cb_services.emplace(core::service_type::view);
-      } else if (service_type == "mgmt") {
-        cb_services.emplace(core::service_type::management);
-      } else if (service_type == "eventing") {
-        cb_services.emplace(core::service_type::eventing);
-      } else {
-        return { errc::common::invalid_argument,
-                 ERROR_LOCATION,
-                 fmt::format("invalid value used for service type: {}", service_type) };
-      }
-    }
+  if (auto e = parse_service_types(options, cb_services); e.ec) {
+    return e;
   }
 
   auto [err, resp] =
@@ -3288,6 +3310,52 @@ connection_handle::diagnostics(zval* return_value,
   }
   add_assoc_zval(return_value, "services", &services);
 
+  return {};
+}
+
+COUCHBASE_API
+auto
+connection_handle::wait_until_ready(zend_long timeout_milliseconds, const zval* options)
+  -> core_error_info
+{
+  std::optional<std::string> bucket_name;
+  if (auto e = cb_assign_string(bucket_name, options, "bucketName"); e.ec) {
+    return e;
+  }
+
+  couchbase::wait_until_ready_options cb_options{};
+
+  std::optional<std::string> desired_state;
+  if (auto e = cb_assign_string(desired_state, options, "desiredState"); e.ec) {
+    return e;
+  }
+  if (desired_state) {
+    if (*desired_state == "online") {
+      cb_options.desired_state(couchbase::cluster_state::online);
+    } else if (*desired_state == "degraded") {
+      cb_options.desired_state(couchbase::cluster_state::degraded);
+    } else if (*desired_state == "offline") {
+      cb_options.desired_state(couchbase::cluster_state::offline);
+    } else {
+      return { errc::common::invalid_argument,
+               ERROR_LOCATION,
+               fmt::format("invalid value used for desired state: {}", *desired_state) };
+    }
+  }
+
+  std::set<couchbase::service_type> cb_services{};
+  if (auto e = parse_service_types(options, cb_services); e.ec) {
+    return e;
+  }
+  if (!cb_services.empty()) {
+    cb_options.service_types(std::move(cb_services));
+  }
+
+  auto err = impl_->wait_until_ready(
+    std::move(bucket_name), std::chrono::milliseconds(timeout_milliseconds), cb_options);
+  if (err.ec()) {
+    return { err.ec(), ERROR_LOCATION, "wait_until_ready failed", build_error_context(err) };
+  }
   return {};
 }
 

@@ -1647,6 +1647,32 @@ PHP_FUNCTION(diagnostics)
   }
 }
 
+PHP_FUNCTION(waitUntilReady)
+{
+  zval* connection = nullptr;
+  zend_long timeoutMilliseconds = 0;
+  zval* options = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(2, 3)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_LONG(timeoutMilliseconds)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+
+  if (auto e = handle->wait_until_ready(timeoutMilliseconds, options); e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
 PHP_FUNCTION(searchIndexGet)
 {
   zval* connection = nullptr;
@@ -4683,6 +4709,12 @@ ZEND_ARG_TYPE_INFO(0, reportId, IS_STRING, 0)
 ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
 ZEND_END_ARG_INFO()
 
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_waitUntilReady, 0, 0, 2)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_TYPE_INFO(0, timeoutMilliseconds, IS_LONG, 0)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
 ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_searchIndexGet, 0, 0, 2)
 ZEND_ARG_INFO(0, connection)
 ZEND_ARG_TYPE_INFO(0, indexName, IS_STRING, 0)
@@ -5404,6 +5436,7 @@ static zend_function_entry couchbase_functions[] = {
         ZEND_NS_FE("Couchbase\\Extension", vectorSearch, ai_CouchbaseExtension_vectorSearch)
         ZEND_NS_FE("Couchbase\\Extension", ping, ai_CouchbaseExtension_ping)
         ZEND_NS_FE("Couchbase\\Extension", diagnostics, ai_CouchbaseExtension_diagnostics)
+        ZEND_NS_FE("Couchbase\\Extension", waitUntilReady, ai_CouchbaseExtension_waitUntilReady)
 
         ZEND_NS_FE("Couchbase\\Extension", createTransactions, ai_CouchbaseExtension_createTransactions)
         ZEND_NS_FE("Couchbase\\Extension", createTransactionContext, ai_CouchbaseExtension_createTransactionContext)

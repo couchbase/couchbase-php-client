@@ -35,4 +35,6 @@ interface BucketInterface
     public function viewQuery(string $designDoc, string $viewName, ?ViewOptions $options = null): ViewResult;
 
     public function collections(): CollectionManagerInterface;
+
+    public function waitUntilReady(int $timeoutMilliseconds, ?WaitUntilReadyOptions $options = null): void;
 }

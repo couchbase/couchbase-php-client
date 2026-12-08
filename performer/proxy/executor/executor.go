@@ -16,6 +16,7 @@ import (
 
 	"github.com/couchbaselabs/transactions-fit-performer/protocol/run"
 	"github.com/couchbaselabs/transactions-fit-performer/protocol/sdk"
+	"github.com/couchbaselabs/transactions-fit-performer/protocol/sdk/cluster/waituntilready"
 	"github.com/couchbaselabs/transactions-fit-performer/protocol/sdk/kv"
 	"github.com/couchbaselabs/transactions-fit-performer/protocol/sdk/kv/lookupin"
 	"github.com/couchbaselabs/transactions-fit-performer/protocol/sdk/kv/rangescan"
@@ -82,11 +83,9 @@ func (e *Executor) performOperation(command *sdk.Command, sender sender.ResultSe
 	case *sdk.Command_Get:
 		return e.performGet(op.Get, command.ReturnResult, sender)
 	case *sdk.Command_ClusterCommand:
-		e.sendUnimplemented("cluster", sender)
-		return false
+		return e.performClusterCommand(op.ClusterCommand, command.ReturnResult, sender)
 	case *sdk.Command_BucketCommand:
-		e.sendUnimplemented("bucket", sender)
-		return false
+		return e.performBucketCommand(op.BucketCommand, command.ReturnResult, sender)
 	case *sdk.Command_CollectionCommand:
 		return e.performCollectionCommand(op.CollectionCommand, command.ReturnResult, sender)
 	case *sdk.Command_ScopeCommand:
@@ -98,6 +97,43 @@ func (e *Executor) performOperation(command *sdk.Command, sender sender.ResultSe
 		e.sendUnimplemented("unknown", sender)
 		return false
 	}
+}
+
+func (e *Executor) performClusterCommand(cmd *sdk.ClusterLevelCommand, returnResult bool,
+	sender sender.ResultSender) bool {
+
+	switch op := cmd.Command.(type) {
+	case *sdk.ClusterLevelCommand_WaitUntilReady:
+		return e.performWaitUntilReady(nil, op.WaitUntilReady, returnResult, sender)
+	default:
+		e.sendUnimplemented(fmt.Sprintf("cluster-level %T", op), sender)
+		return false
+	}
+}
+
+func (e *Executor) performBucketCommand(cmd *sdk.BucketLevelCommand, returnResult bool,
+	sender sender.ResultSender) bool {
+
+	switch op := cmd.Command.(type) {
+	case *sdk.BucketLevelCommand_WaitUntilReady:
+		bucketName := cmd.BucketName
+		return e.performWaitUntilReady(&bucketName, op.WaitUntilReady, returnResult, sender)
+	default:
+		e.sendUnimplemented(fmt.Sprintf("bucket-level %T", op), sender)
+		return false
+	}
+}
+
+func (e *Executor) performWaitUntilReady(bucketName *string, req *waituntilready.WaitUntilReadyRequest,
+	returnResult bool, sender sender.ResultSender) bool {
+
+	timeoutMillis := req.TimeoutMillis
+	return e.perform(phpbackend.ExecuteRequest{
+		Op:            "wait_until_ready",
+		BucketName:    bucketName,
+		TimeoutMillis: &timeoutMillis,
+		Options:       waitUntilReadyOptions(req.Options),
+	}, nil, successResult, returnResult, sender)
 }
 
 func (e *Executor) performCollectionCommand(cmd *sdk.CollectionLevelCommand, returnResult bool,
@@ -496,14 +532,16 @@ func (e *Executor) perform(req phpbackend.ExecuteRequest, docLoc *shared.DocLoca
 func (e *Executor) send(req phpbackend.ExecuteRequest, docLoc *shared.DocLocation,
 	sender sender.ResultSender) (*phpbackend.ExecuteResponse, *run.Result) {
 
-	loc, err := location(docLoc, e.counters)
-	if err != nil {
-		e.sendSDKError(err, sender)
-		return nil, nil
+	if docLoc != nil {
+		loc, err := location(docLoc, e.counters)
+		if err != nil {
+			e.sendSDKError(err, sender)
+			return nil, nil
+		}
+		req.Location = toPHPLocation(loc)
 	}
 
 	req.Connection = e.connection
-	req.Location = toPHPLocation(loc)
 
 	// Taken before the call: the protocol wants initiation time, even for a timeout.
 	result := &run.Result{Initiated: timestamppb.Now()}

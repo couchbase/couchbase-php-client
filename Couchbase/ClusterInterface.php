@@ -40,6 +40,8 @@ interface ClusterInterface
 
     public function disconnect(): void;
 
+    public function waitUntilReady(int $timeoutMilliseconds, ?WaitUntilReadyOptions $options = null): void;
+
     public function buckets(): BucketManagerInterface;
 
     public function users(): UserManagerInterface;

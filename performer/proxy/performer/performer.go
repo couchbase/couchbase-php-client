@@ -64,6 +64,7 @@ func (ts *Performer) PerformerCapsFetch(context.Context, *performer.PerformerCap
 		// Not ..._SELECTED_SERVER_GROUP_OR_ALL_AVAILABLE: the PHP SDK has no such mode.
 		protoSDK.Caps_SDK_ZONE_AWARE_READ_FROM_REPLICA,
 		protoSDK.Caps_SDK_KV_RANGE_SCAN,
+		protoSDK.Caps_WAIT_UNTIL_READY,
 	}
 
 	// Not CLUSTER_CONFIG_1: PHP ClusterOptions lacks transcoder and num_kv_connections.

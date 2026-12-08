@@ -139,6 +139,9 @@ type Options struct {
 	Concurrency    *uint32         `json:"concurrency,omitempty"`
 	Sort           *string         `json:"sort,omitempty"`
 	ConsistentWith []MutationToken `json:"consistentWith,omitempty"`
+
+	DesiredState *string  `json:"desiredState,omitempty"`
+	ServiceTypes []string `json:"serviceTypes,omitempty"`
 }
 
 // ScanType lifts the protocol's RangeScan.doc_id_prefix out into its own Prefix case.
@@ -256,9 +259,11 @@ type ExecuteRequest struct {
 	Options    *Options         `json:"options,omitempty"`
 
 	// Positional SDK arguments, not options.
-	LockSeconds *int32  `json:"lockSeconds,omitempty"`
-	Expiry      *Expiry `json:"expiry,omitempty"`
-	Cas         *string `json:"cas,omitempty"`
+	LockSeconds   *int32  `json:"lockSeconds,omitempty"`
+	Expiry        *Expiry `json:"expiry,omitempty"`
+	Cas           *string `json:"cas,omitempty"`
+	BucketName    *string `json:"bucketName,omitempty"`
+	TimeoutMillis *int32  `json:"timeoutMillis,omitempty"`
 
 	Specs       []MutateInSpec `json:"specs,omitempty"`
 	LookupSpecs []LookupSpec   `json:"lookupSpecs,omitempty"`

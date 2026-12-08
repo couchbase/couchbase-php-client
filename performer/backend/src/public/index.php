@@ -11,6 +11,7 @@ require_once __DIR__ . '/../lib/errors.php';
 require_once __DIR__ . '/../lib/subdoc.php';
 require_once __DIR__ . '/../lib/scan.php';
 
+use Couchbase\ClusterInterface;
 use Couchbase\CollectionInterface;
 use Couchbase\CounterResult;
 use Couchbase\GetReplicaResult;
@@ -72,19 +73,36 @@ function handleConnectionClose(array $body): array
 function handleExecute(array $body): array
 {
     $cluster = connectCluster($body['connection']);
-    $loc = $body['location'];
-    $collection = $cluster->bucket($loc['bucket'])->scope($loc['scope'])->collection($loc['collection']);
 
     // Stays 0 if the op fails before reaching the SDK.
     $elapsedNanos = 0;
 
     try {
-        $result = performOperation($collection, $body, $elapsedNanos);
+        if ($body['op'] === 'wait_until_ready') {
+            $result = performWaitUntilReady($cluster, $body, $elapsedNanos);
+        } else {
+            $loc = $body['location'];
+            $collection = $cluster->bucket($loc['bucket'])->scope($loc['scope'])->collection($loc['collection']);
+            $result = performOperation($collection, $body, $elapsedNanos);
+        }
     } catch (\Throwable $e) {
         return ['ok' => false, 'elapsedNanos' => $elapsedNanos] + exceptionToWire($e);
     }
 
     return ['ok' => true, 'elapsedNanos' => $elapsedNanos] + $result;
+}
+
+function performWaitUntilReady(ClusterInterface $cluster, array $body, int &$elapsedNanos): array
+{
+    $timeoutMillis = $body['timeoutMillis'];
+    $options = waitUntilReadyOptions($body['options'] ?? []);
+    if (isset($body['bucketName'])) {
+        $bucketName = $body['bucketName'];
+        timed(fn() => $cluster->bucket($bucketName)->waitUntilReady($timeoutMillis, $options), $elapsedNanos);
+    } else {
+        timed(fn() => $cluster->waitUntilReady($timeoutMillis, $options), $elapsedNanos);
+    }
+    return [];
 }
 
 /**

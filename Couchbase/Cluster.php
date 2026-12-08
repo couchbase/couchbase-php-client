@@ -474,6 +474,25 @@ class Cluster implements ClusterInterface
     }
 
     /**
+     * Waits until the desired cluster state is reached or the timeout elapses.
+     *
+     * @param int $timeoutMilliseconds maximum time to wait in milliseconds
+     * @param WaitUntilReadyOptions|null $options optional wait configuration
+     *
+     * @throws Exception\InvalidArgumentException
+     * @throws Exception\UnambiguousTimeoutException
+     * @since 4.7.0
+     */
+    public function waitUntilReady(int $timeoutMilliseconds, ?WaitUntilReadyOptions $options = null): void
+    {
+        \Couchbase\Extension\waitUntilReady(
+            $this->core,
+            $timeoutMilliseconds,
+            WaitUntilReadyOptions::export($options)
+        );
+    }
+
+    /**
      * Creates a new bucket manager object for managing buckets.
      *
      * @param TransactionsConfiguration|null $config

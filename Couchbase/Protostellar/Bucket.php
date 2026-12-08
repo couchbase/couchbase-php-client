@@ -26,6 +26,7 @@ use Couchbase\Protostellar\Internal\Client;
 use Couchbase\Protostellar\Management\CollectionManager;
 use Couchbase\ViewOptions;
 use Couchbase\ViewResult;
+use Couchbase\WaitUntilReadyOptions;
 
 class Bucket implements BucketInterface
 {
@@ -74,5 +75,13 @@ class Bucket implements BucketInterface
     public function collections(): CollectionManager
     {
         return new CollectionManager($this->name, $this->client);
+    }
+
+    /**
+     * @throws UnsupportedOperationException
+     */
+    public function waitUntilReady(int $timeoutMilliseconds, ?WaitUntilReadyOptions $options = null): void
+    {
+        throw new UnsupportedOperationException("waitUntilReady is not supported with the couchbase2 scheme yet");
     }
 }
