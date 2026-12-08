@@ -88,8 +88,6 @@ class CollectionManagerTest extends Helpers\CouchbaseTestCase
 
     public function testDropScopeDoesNotExist(): void
     {
-        $this->skipIfCaves();
-
         $scopeName = $this->uniqueId("scope");
         $this->expectException(ScopeNotFoundException::class);
         $this->manager->dropScope($scopeName);
@@ -131,8 +129,6 @@ class CollectionManagerTest extends Helpers\CouchbaseTestCase
 
     public function testDropCollectionNotExistsDeprecatedApi(): void
     {
-        $this->skipIfCaves();
-
         $collectionName = $this->uniqueId("collection");
         $scopeName = $this->uniqueId("scope");
         $this->manager->createScope($scopeName);
@@ -381,7 +377,6 @@ class CollectionManagerTest extends Helpers\CouchbaseTestCase
 
     public function testCreateCollectionNoExpiryNotSupported()
     {
-        $this->skipIfCaves();
         $this->skipIfProtostellar();
         $this->skipIfUnsupported(!$this->version()->supportsCollectionMaxTTLNoExpiry());
 

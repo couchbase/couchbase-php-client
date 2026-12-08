@@ -274,7 +274,6 @@ class ObservabilityKeyValueOperationsTest extends Helpers\CouchbaseObservability
 
     public function testInsertWithDurabilityMajority()
     {
-        $this->skipIfCaves();
         $this->skipIfReplicasAreNotConfigured();
 
         $collection = $this->defaultCollection();
@@ -295,7 +294,6 @@ class ObservabilityKeyValueOperationsTest extends Helpers\CouchbaseObservability
 
     public function testReplaceWithDurabilityMajorityAndPersistToActive()
     {
-        $this->skipIfCaves();
         $this->skipIfReplicasAreNotConfigured();
 
         $collection = $this->defaultCollection();
@@ -315,7 +313,6 @@ class ObservabilityKeyValueOperationsTest extends Helpers\CouchbaseObservability
 
     public function testRemoveWithDurabilityPersistToMajority()
     {
-        $this->skipIfCaves();
         $this->skipIfReplicasAreNotConfigured();
 
         $collection = $this->defaultCollection();

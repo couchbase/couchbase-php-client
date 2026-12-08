@@ -125,7 +125,6 @@ class KeyValueGetReplicaTest extends Helpers\CouchbaseTestCase
     public function testGetReplicaThrowsReplicaIndexOutOfBoundsExceptionForIndexBeyondReplicaCount()
     {
         $this->skipIfProtostellar();
-        $this->skipIfCaves();
 
         $bucketName = $this->env()->bucketName();
         $numReplicas = $this->connectCluster()->buckets()->getBucket($bucketName)->numReplicas() ?? 0;
