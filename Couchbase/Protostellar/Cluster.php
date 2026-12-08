@@ -43,6 +43,7 @@ use Couchbase\Protostellar\Management\QueryIndexManager;
 use Couchbase\Protostellar\Management\SearchIndexManager;
 use Couchbase\QueryOptions;
 use Couchbase\QueryResult;
+use Couchbase\WaitUntilReadyOptions;
 use Couchbase\SearchOptions;
 use Couchbase\SearchQuery;
 use Couchbase\SearchResult;
@@ -145,6 +146,11 @@ class Cluster implements ClusterInterface
     public function disconnect(): void
     {
         throw new UnsupportedOperationException("disconnect is not supported with the couchbase2 scheme yet");
+    }
+
+    public function waitUntilReady(int $timeoutMilliseconds, ?WaitUntilReadyOptions $options = null): void
+    {
+        throw new UnsupportedOperationException("waitUntilReady is not supported with the couchbase2 scheme yet");
     }
 
     public function users(): UserManagerInterface

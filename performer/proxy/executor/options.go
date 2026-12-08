@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/couchbaselabs/transactions-fit-performer/phpbackend"
+	"github.com/couchbaselabs/transactions-fit-performer/protocol/sdk/cluster/waituntilready"
 	"github.com/couchbaselabs/transactions-fit-performer/protocol/sdk/collection/mutatein"
 	"github.com/couchbaselabs/transactions-fit-performer/protocol/sdk/kv"
 	"github.com/couchbaselabs/transactions-fit-performer/protocol/shared"
@@ -371,4 +372,24 @@ func setTranscoder(out *phpbackend.Options, transcoder *shared.Transcoder) error
 
 	out.Transcoder = &name
 	return nil
+}
+
+func waitUntilReadyOptions(opts *waituntilready.WaitUntilReadyOptions) *phpbackend.Options {
+	if opts == nil {
+		return nil
+	}
+
+	out := &phpbackend.Options{}
+	if opts.DesiredState != nil {
+		name := opts.DesiredState.String()
+		out.DesiredState = &name
+	}
+	if len(opts.ServiceTypes) > 0 {
+		services := make([]string, 0, len(opts.ServiceTypes))
+		for _, svc := range opts.ServiceTypes {
+			services = append(services, svc.String())
+		}
+		out.ServiceTypes = services
+	}
+	return out
 }

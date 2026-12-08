@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Couchbase\AppendOptions;
+use Couchbase\ClusterState;
 use Couchbase\DecrementOptions;
 use Couchbase\DurabilityLevel;
 use Couchbase\ExistsOptions;
@@ -25,11 +26,13 @@ use Couchbase\RawStringTranscoder;
 use Couchbase\ReadPreference;
 use Couchbase\RemoveOptions;
 use Couchbase\ReplaceOptions;
+use Couchbase\ServiceType;
 use Couchbase\StoreSemantics;
 use Couchbase\TouchOptions;
 use Couchbase\Transcoder;
 use Couchbase\UnlockOptions;
 use Couchbase\UpsertOptions;
+use Couchbase\WaitUntilReadyOptions;
 
 
 function getOptions(array $o): GetOptions
@@ -448,6 +451,47 @@ function readPreference(string $preference): string
         'NO_PREFERENCE' => ReadPreference::NO_PREFERENCE,
         'SELECTED_SERVER_GROUP' => ReadPreference::SELECTED_SERVER_GROUP,
         default => throw new \RuntimeException("unsupported read preference {$preference}"),
+    };
+}
+
+function waitUntilReadyOptions(array $o): ?WaitUntilReadyOptions
+{
+    if (!$o) {
+        return null;
+    }
+
+    $options = new WaitUntilReadyOptions();
+    if (isset($o['desiredState'])) {
+        $options->desiredState(clusterState($o['desiredState']));
+    }
+    if (!empty($o['serviceTypes'])) {
+        $options->serviceTypes(array_map('serviceType', $o['serviceTypes']));
+    }
+
+    return $options;
+}
+
+function clusterState(string $state): string
+{
+    return match ($state) {
+        'ONLINE' => ClusterState::ONLINE,
+        'DEGRADED' => ClusterState::DEGRADED,
+        'OFFLINE' => ClusterState::OFFLINE,
+        default => throw new \RuntimeException("unsupported cluster state {$state}"),
+    };
+}
+
+function serviceType(string $service): string
+{
+    return match ($service) {
+        'ANALYTICS' => ServiceType::ANALYTICS,
+        'EVENTING' => ServiceType::EVENTING,
+        'KV' => ServiceType::KEY_VALUE,
+        'MANAGER' => ServiceType::MANAGEMENT,
+        'QUERY' => ServiceType::QUERY,
+        'SEARCH' => ServiceType::SEARCH,
+        'VIEWS' => ServiceType::VIEWS,
+        default => throw new \RuntimeException("unsupported service type {$service}"),
     };
 }
 

@@ -427,6 +427,9 @@ public:
     -> core_error_info;
 
   COUCHBASE_API
+  auto wait_until_ready(zend_long timeout_milliseconds, const zval* options) -> core_error_info;
+
+  COUCHBASE_API
   auto search_index_get(zval* return_value,
                         zval* spans,
                         const zend_string* index_name,
