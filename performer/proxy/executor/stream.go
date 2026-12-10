@@ -168,6 +168,7 @@ func (s *sliceSource) close() error { return nil }
 type scanSource struct {
 	stream   *phpbackend.Stream
 	streamID string
+	replay   func(*phpbackend.StreamLine)
 	done     bool
 	closed   atomic.Bool
 }
@@ -190,9 +191,15 @@ func (s *scanSource) next() (*sdk.Result, error) {
 
 	switch {
 	case line.Complete:
+		if s.replay != nil {
+			s.replay(line)
+		}
 		s.done = true
 		return nil, nil
 	case line.Error != nil:
+		if s.replay != nil {
+			s.replay(line)
+		}
 		s.done = true
 		return nil, &streamFailure{exception: exceptionToProto(line.Error)}
 	case line.ItemError != nil:

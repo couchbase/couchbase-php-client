@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/couchbaselabs/transactions-fit-performer/observability"
 	"github.com/couchbaselabs/transactions-fit-performer/phpbackend"
 )
 
@@ -72,21 +73,28 @@ type Registry struct {
 	lock  sync.Mutex
 	conns map[string]phpbackend.ConnectionParams
 	chats map[string]*ChatStore
+	obs   map[string]*observability.Provider
 }
 
 func NewRegistry() *Registry {
 	return &Registry{
 		conns: make(map[string]phpbackend.ConnectionParams),
 		chats: make(map[string]*ChatStore),
+		obs:   make(map[string]*observability.Provider),
 	}
 }
 
-func (r *Registry) Add(id string, params phpbackend.ConnectionParams) int {
+func (r *Registry) Add(id string, params phpbackend.ConnectionParams, obs *observability.Provider) int {
 	r.lock.Lock()
 	defer r.lock.Unlock()
 
 	r.conns[id] = params
 	r.chats[id] = NewChatStore()
+	if obs != nil {
+		r.obs[id] = obs
+	} else {
+		delete(r.obs, id)
+	}
 	return len(r.conns)
 }
 
@@ -112,13 +120,22 @@ func (r *Registry) ChatStore(id string) (*ChatStore, error) {
 	return store, nil
 }
 
-func (r *Registry) Remove(id string) int {
+func (r *Registry) Observability(id string) *observability.Provider {
 	r.lock.Lock()
 	defer r.lock.Unlock()
 
+	return r.obs[id]
+}
+
+func (r *Registry) Remove(id string) (int, *observability.Provider) {
+	r.lock.Lock()
+	defer r.lock.Unlock()
+
+	obs := r.obs[id]
 	delete(r.conns, id)
 	delete(r.chats, id)
-	return len(r.conns)
+	delete(r.obs, id)
+	return len(r.conns), obs
 }
 
 // All returns a copy.
