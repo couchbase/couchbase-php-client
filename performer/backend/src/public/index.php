@@ -10,6 +10,7 @@ require_once __DIR__ . '/../lib/content.php';
 require_once __DIR__ . '/../lib/errors.php';
 require_once __DIR__ . '/../lib/subdoc.php';
 require_once __DIR__ . '/../lib/scan.php';
+require_once __DIR__ . '/../lib/conversational_query.php';
 
 use Couchbase\ClusterInterface;
 use Couchbase\CollectionInterface;
@@ -76,17 +77,24 @@ function handleExecute(array $body): array
 
     // Stays 0 if the op fails before reaching the SDK.
     $elapsedNanos = 0;
+    $updatedHandleJson = null;
 
     try {
         if ($body['op'] === 'wait_until_ready') {
             $result = performWaitUntilReady($cluster, $body, $elapsedNanos);
+        } elseif (isConversationalOp($body['op'])) {
+            $result = performConversationalOperation($cluster, $body, $elapsedNanos, $updatedHandleJson);
         } else {
             $loc = $body['location'];
             $collection = $cluster->bucket($loc['bucket'])->scope($loc['scope'])->collection($loc['collection']);
             $result = performOperation($collection, $body, $elapsedNanos);
         }
     } catch (\Throwable $e) {
-        return ['ok' => false, 'elapsedNanos' => $elapsedNanos] + exceptionToWire($e);
+        $errResp = ['ok' => false, 'elapsedNanos' => $elapsedNanos] + exceptionToWire($e);
+        if ($updatedHandleJson !== null) {
+            $errResp['conversational'] = ['handleJson' => $updatedHandleJson];
+        }
+        return $errResp;
     }
 
     return ['ok' => true, 'elapsedNanos' => $elapsedNanos] + $result;
