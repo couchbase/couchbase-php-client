@@ -4218,6 +4218,245 @@ PHP_FUNCTION(analyticsLinkGetAll)
   }
 }
 
+PHP_FUNCTION(eventingUpsertFunction)
+{
+  zval* connection = nullptr;
+  zval* function = nullptr;
+  zval* options = nullptr;
+  zval* spans = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(2, 4)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_ARRAY(function)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL_OR_NULL(spans)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+  if (auto e = handle->eventing_upsert_function(return_value, spans, function, options); e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
+PHP_FUNCTION(eventingDropFunction)
+{
+  zval* connection = nullptr;
+  zend_string* name = nullptr;
+  zval* options = nullptr;
+  zval* spans = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(2, 4)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_STR(name)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL_OR_NULL(spans)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+  if (auto e = handle->eventing_drop_function(return_value, spans, name, options); e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
+PHP_FUNCTION(eventingDeployFunction)
+{
+  zval* connection = nullptr;
+  zend_string* name = nullptr;
+  zval* options = nullptr;
+  zval* spans = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(2, 4)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_STR(name)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL_OR_NULL(spans)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+  if (auto e = handle->eventing_deploy_function(return_value, spans, name, options); e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
+PHP_FUNCTION(eventingUndeployFunction)
+{
+  zval* connection = nullptr;
+  zend_string* name = nullptr;
+  zval* options = nullptr;
+  zval* spans = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(2, 4)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_STR(name)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL_OR_NULL(spans)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+  if (auto e = handle->eventing_undeploy_function(return_value, spans, name, options); e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
+PHP_FUNCTION(eventingPauseFunction)
+{
+  zval* connection = nullptr;
+  zend_string* name = nullptr;
+  zval* options = nullptr;
+  zval* spans = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(2, 4)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_STR(name)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL_OR_NULL(spans)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+  if (auto e = handle->eventing_pause_function(return_value, spans, name, options); e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
+PHP_FUNCTION(eventingResumeFunction)
+{
+  zval* connection = nullptr;
+  zend_string* name = nullptr;
+  zval* options = nullptr;
+  zval* spans = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(2, 4)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_STR(name)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL_OR_NULL(spans)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+  if (auto e = handle->eventing_resume_function(return_value, spans, name, options); e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
+PHP_FUNCTION(eventingGetFunction)
+{
+  zval* connection = nullptr;
+  zend_string* name = nullptr;
+  zval* options = nullptr;
+  zval* spans = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(2, 4)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_STR(name)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL_OR_NULL(spans)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+  if (auto e = handle->eventing_get_function(return_value, spans, name, options); e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
+PHP_FUNCTION(eventingGetAllFunctions)
+{
+  zval* connection = nullptr;
+  zval* options = nullptr;
+  zval* spans = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(1, 3)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL_OR_NULL(spans)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+  if (auto e = handle->eventing_get_all_functions(return_value, spans, options); e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
+PHP_FUNCTION(eventingGetStatus)
+{
+  zval* connection = nullptr;
+  zval* options = nullptr;
+  zval* spans = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(1, 3)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL_OR_NULL(spans)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+  if (auto e = handle->eventing_get_status(return_value, spans, options); e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
 static inline couchbase::php::core_span_resource*
 fetch_couchbase_core_span_from_resource(zval* resource)
 {
@@ -5367,6 +5606,67 @@ ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
 ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
 ZEND_END_ARG_INFO()
 
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_eventingUpsertFunction, 0, 0, 2)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_TYPE_INFO(0, function, IS_ARRAY, 0)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_eventingDropFunction, 0, 0, 2)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_TYPE_INFO(0, name, IS_STRING, 0)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_eventingDeployFunction, 0, 0, 2)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_TYPE_INFO(0, name, IS_STRING, 0)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_eventingUndeployFunction, 0, 0, 2)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_TYPE_INFO(0, name, IS_STRING, 0)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_eventingPauseFunction, 0, 0, 2)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_TYPE_INFO(0, name, IS_STRING, 0)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_eventingResumeFunction, 0, 0, 2)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_TYPE_INFO(0, name, IS_STRING, 0)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_eventingGetFunction, 0, 0, 2)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_TYPE_INFO(0, name, IS_STRING, 0)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_eventingGetAllFunctions, 0, 0, 1)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_eventingGetStatus, 0, 0, 1)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
 ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_coreSpanCreate, 0, 0, 2)
 ZEND_ARG_INFO(0, connection)
 ZEND_ARG_TYPE_INFO(0, name, IS_STRING, 0)
@@ -5528,6 +5828,16 @@ static zend_function_entry couchbase_functions[] = {
         ZEND_NS_FE("Couchbase\\Extension", analyticsLinkReplace, ai_CouchbaseExtension_analyticsLinkReplace)
         ZEND_NS_FE("Couchbase\\Extension", analyticsLinkDrop, ai_CouchbaseExtension_analyticsLinkDrop)
         ZEND_NS_FE("Couchbase\\Extension", analyticsLinkGetAll, ai_CouchbaseExtension_analyticsLinkGetAll)
+
+        ZEND_NS_FE("Couchbase\\Extension", eventingUpsertFunction, ai_CouchbaseExtension_eventingUpsertFunction)
+        ZEND_NS_FE("Couchbase\\Extension", eventingDropFunction, ai_CouchbaseExtension_eventingDropFunction)
+        ZEND_NS_FE("Couchbase\\Extension", eventingDeployFunction, ai_CouchbaseExtension_eventingDeployFunction)
+        ZEND_NS_FE("Couchbase\\Extension", eventingUndeployFunction, ai_CouchbaseExtension_eventingUndeployFunction)
+        ZEND_NS_FE("Couchbase\\Extension", eventingPauseFunction, ai_CouchbaseExtension_eventingPauseFunction)
+        ZEND_NS_FE("Couchbase\\Extension", eventingResumeFunction, ai_CouchbaseExtension_eventingResumeFunction)
+        ZEND_NS_FE("Couchbase\\Extension", eventingGetFunction, ai_CouchbaseExtension_eventingGetFunction)
+        ZEND_NS_FE("Couchbase\\Extension", eventingGetAllFunctions, ai_CouchbaseExtension_eventingGetAllFunctions)
+        ZEND_NS_FE("Couchbase\\Extension", eventingGetStatus, ai_CouchbaseExtension_eventingGetStatus)
 
         ZEND_NS_FE("Couchbase\\Extension", coreSpanCreate, ai_CouchbaseExtension_coreSpanCreate)
         ZEND_NS_FE("Couchbase\\Extension", coreSpanEnd, ai_CouchbaseExtension_coreSpanEnd)

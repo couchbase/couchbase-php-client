@@ -141,6 +141,17 @@ interface ObservabilityConstants
     public const OP_VM_DROP_DESIGN_DOCUMENT = "manager_views_drop_design_document";
     public const OP_VM_PUBLISH_DESIGN_DOCUMENT = "manager_views_publish_design_document";
 
+    // Eventing Function Manager Operations
+    public const OP_EM_UPSERT_FUNCTION = "manager_eventing_upsert_function";
+    public const OP_EM_DROP_FUNCTION = "manager_eventing_drop_function";
+    public const OP_EM_DEPLOY_FUNCTION = "manager_eventing_deploy_function";
+    public const OP_EM_UNDEPLOY_FUNCTION = "manager_eventing_undeploy_function";
+    public const OP_EM_PAUSE_FUNCTION = "manager_eventing_pause_function";
+    public const OP_EM_RESUME_FUNCTION = "manager_eventing_resume_function";
+    public const OP_EM_GET_FUNCTION = "manager_eventing_get_function";
+    public const OP_EM_GET_ALL_FUNCTIONS = "manager_eventing_get_all_functions";
+    public const OP_EM_FUNCTIONS_STATUS = "manager_eventing_functions_status";
+
     // List Operations
     public const OP_LIST_EACH = "list_each";
     public const OP_LIST_LENGTH = "list_length";

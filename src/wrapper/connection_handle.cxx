@@ -40,6 +40,7 @@
 #include <core/operations/management/bucket.hxx>
 #include <core/operations/management/cluster_describe.hxx>
 #include <core/operations/management/collections.hxx>
+#include <core/operations/management/eventing.hxx>
 #include <core/operations/management/query.hxx>
 #include <core/operations/management/search.hxx>
 #include <core/operations/management/user.hxx>
@@ -6440,6 +6441,239 @@ connection_handle::analytics_get_all_links(zval* return_value, zval* spans, cons
     add_next_index_zval(return_value, &row);
   }
 
+  return {};
+}
+
+namespace
+{
+template<typename Response>
+void
+enrich_eventing_error(core_error_info& err, const Response& resp)
+{
+  if (resp.error) {
+    err.message = fmt::format(
+      "{}: {} ({}): {}", err.message, resp.error->name, resp.error->code, resp.error->description);
+  }
+}
+} // namespace
+
+COUCHBASE_API
+auto
+connection_handle::eventing_upsert_function(zval* return_value,
+                                            zval* spans,
+                                            const zval* function,
+                                            const zval* options) -> core_error_info
+{
+  auto [fn, fn_err] = zval_to_eventing_function(function);
+  if (fn_err.ec) {
+    return fn_err;
+  }
+
+  couchbase::core::operations::management::eventing_upsert_function_request request{};
+  request.function = std::move(fn);
+
+  if (auto e = cb_assign_timeout(request, options); e.ec) {
+    return e;
+  }
+
+  auto [resp, err] = impl_->http_execute(__func__, std::move(request), spans);
+  if (err.ec) {
+    enrich_eventing_error(err, resp);
+    return err;
+  }
+
+  array_init(return_value);
+  return {};
+}
+
+COUCHBASE_API
+auto
+connection_handle::eventing_drop_function(zval* return_value,
+                                          zval* spans,
+                                          const zend_string* name,
+                                          const zval* options) -> core_error_info
+{
+  couchbase::core::operations::management::eventing_drop_function_request request{};
+  request.name = cb_string_new(name);
+
+  if (auto e = cb_assign_timeout(request, options); e.ec) {
+    return e;
+  }
+
+  auto [resp, err] = impl_->http_execute(__func__, std::move(request), spans);
+  if (err.ec) {
+    enrich_eventing_error(err, resp);
+    return err;
+  }
+
+  array_init(return_value);
+  return {};
+}
+
+COUCHBASE_API
+auto
+connection_handle::eventing_deploy_function(zval* return_value,
+                                            zval* spans,
+                                            const zend_string* name,
+                                            const zval* options) -> core_error_info
+{
+  couchbase::core::operations::management::eventing_deploy_function_request request{};
+  request.name = cb_string_new(name);
+
+  if (auto e = cb_assign_timeout(request, options); e.ec) {
+    return e;
+  }
+
+  auto [resp, err] = impl_->http_execute(__func__, std::move(request), spans);
+  if (err.ec) {
+    enrich_eventing_error(err, resp);
+    return err;
+  }
+
+  array_init(return_value);
+  return {};
+}
+
+COUCHBASE_API
+auto
+connection_handle::eventing_undeploy_function(zval* return_value,
+                                              zval* spans,
+                                              const zend_string* name,
+                                              const zval* options) -> core_error_info
+{
+  couchbase::core::operations::management::eventing_undeploy_function_request request{};
+  request.name = cb_string_new(name);
+
+  if (auto e = cb_assign_timeout(request, options); e.ec) {
+    return e;
+  }
+
+  auto [resp, err] = impl_->http_execute(__func__, std::move(request), spans);
+  if (err.ec) {
+    enrich_eventing_error(err, resp);
+    return err;
+  }
+
+  array_init(return_value);
+  return {};
+}
+
+COUCHBASE_API
+auto
+connection_handle::eventing_pause_function(zval* return_value,
+                                           zval* spans,
+                                           const zend_string* name,
+                                           const zval* options) -> core_error_info
+{
+  couchbase::core::operations::management::eventing_pause_function_request request{};
+  request.name = cb_string_new(name);
+
+  if (auto e = cb_assign_timeout(request, options); e.ec) {
+    return e;
+  }
+
+  auto [resp, err] = impl_->http_execute(__func__, std::move(request), spans);
+  if (err.ec) {
+    enrich_eventing_error(err, resp);
+    return err;
+  }
+
+  array_init(return_value);
+  return {};
+}
+
+COUCHBASE_API
+auto
+connection_handle::eventing_resume_function(zval* return_value,
+                                            zval* spans,
+                                            const zend_string* name,
+                                            const zval* options) -> core_error_info
+{
+  couchbase::core::operations::management::eventing_resume_function_request request{};
+  request.name = cb_string_new(name);
+
+  if (auto e = cb_assign_timeout(request, options); e.ec) {
+    return e;
+  }
+
+  auto [resp, err] = impl_->http_execute(__func__, std::move(request), spans);
+  if (err.ec) {
+    enrich_eventing_error(err, resp);
+    return err;
+  }
+
+  array_init(return_value);
+  return {};
+}
+
+COUCHBASE_API
+auto
+connection_handle::eventing_get_function(zval* return_value,
+                                         zval* spans,
+                                         const zend_string* name,
+                                         const zval* options) -> core_error_info
+{
+  couchbase::core::operations::management::eventing_get_function_request request{};
+  request.name = cb_string_new(name);
+
+  if (auto e = cb_assign_timeout(request, options); e.ec) {
+    return e;
+  }
+
+  auto [resp, err] = impl_->http_execute(__func__, std::move(request), spans);
+  if (err.ec) {
+    enrich_eventing_error(err, resp);
+    return err;
+  }
+
+  eventing_function_to_zval(return_value, resp.function);
+  return {};
+}
+
+COUCHBASE_API
+auto
+connection_handle::eventing_get_all_functions(zval* return_value, zval* spans, const zval* options)
+  -> core_error_info
+{
+  couchbase::core::operations::management::eventing_get_all_functions_request request{};
+
+  if (auto e = cb_assign_timeout(request, options); e.ec) {
+    return e;
+  }
+
+  auto [resp, err] = impl_->http_execute(__func__, std::move(request), spans);
+  if (err.ec) {
+    enrich_eventing_error(err, resp);
+    return err;
+  }
+
+  array_init_size(return_value, resp.functions.size());
+  for (const auto& fn : resp.functions) {
+    zval entry;
+    eventing_function_to_zval(&entry, fn);
+    add_next_index_zval(return_value, &entry);
+  }
+  return {};
+}
+
+COUCHBASE_API
+auto
+connection_handle::eventing_get_status(zval* return_value, zval* spans, const zval* options)
+  -> core_error_info
+{
+  couchbase::core::operations::management::eventing_get_status_request request{};
+
+  if (auto e = cb_assign_timeout(request, options); e.ec) {
+    return e;
+  }
+
+  auto [resp, err] = impl_->http_execute(__func__, std::move(request), spans);
+  if (err.ec) {
+    enrich_eventing_error(err, resp);
+    return err;
+  }
+
+  eventing_status_to_zval(return_value, resp.status);
   return {};
 }
 

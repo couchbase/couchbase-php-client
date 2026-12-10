@@ -65,6 +65,13 @@ zend_class_entry* durability_level_not_available_exception_ce;
 zend_class_entry* durable_write_in_progress_exception_ce;
 zend_class_entry* durable_write_re_commit_in_progress_exception_ce;
 zend_class_entry* encoding_failure_exception_ce;
+zend_class_entry* eventing_function_compilation_failure_exception_ce;
+zend_class_entry* eventing_function_deployed_exception_ce;
+zend_class_entry* eventing_function_identical_keyspace_exception_ce;
+zend_class_entry* eventing_function_not_bootstrapped_exception_ce;
+zend_class_entry* eventing_function_not_deployed_exception_ce;
+zend_class_entry* eventing_function_not_found_exception_ce;
+zend_class_entry* eventing_function_paused_exception_ce;
 zend_class_entry* feature_not_available_exception_ce;
 zend_class_entry* group_not_found_exception_ce;
 zend_class_entry* index_exists_exception_ce;
@@ -202,6 +209,30 @@ initialize_exceptions(const zend_function_entry* exception_functions)
     zend_register_internal_class_ex(&ce, couchbase_exception_ce);
   INIT_NS_CLASS_ENTRY(ce, "Couchbase\\Exception", "EncodingFailureException", nullptr);
   encoding_failure_exception_ce = zend_register_internal_class_ex(&ce, couchbase_exception_ce);
+  INIT_NS_CLASS_ENTRY(
+    ce, "Couchbase\\Exception", "EventingFunctionCompilationFailureException", nullptr);
+  eventing_function_compilation_failure_exception_ce =
+    zend_register_internal_class_ex(&ce, couchbase_exception_ce);
+  INIT_NS_CLASS_ENTRY(ce, "Couchbase\\Exception", "EventingFunctionDeployedException", nullptr);
+  eventing_function_deployed_exception_ce =
+    zend_register_internal_class_ex(&ce, couchbase_exception_ce);
+  INIT_NS_CLASS_ENTRY(
+    ce, "Couchbase\\Exception", "EventingFunctionIdenticalKeyspaceException", nullptr);
+  eventing_function_identical_keyspace_exception_ce =
+    zend_register_internal_class_ex(&ce, couchbase_exception_ce);
+  INIT_NS_CLASS_ENTRY(
+    ce, "Couchbase\\Exception", "EventingFunctionNotBootstrappedException", nullptr);
+  eventing_function_not_bootstrapped_exception_ce =
+    zend_register_internal_class_ex(&ce, couchbase_exception_ce);
+  INIT_NS_CLASS_ENTRY(ce, "Couchbase\\Exception", "EventingFunctionNotDeployedException", nullptr);
+  eventing_function_not_deployed_exception_ce =
+    zend_register_internal_class_ex(&ce, couchbase_exception_ce);
+  INIT_NS_CLASS_ENTRY(ce, "Couchbase\\Exception", "EventingFunctionNotFoundException", nullptr);
+  eventing_function_not_found_exception_ce =
+    zend_register_internal_class_ex(&ce, couchbase_exception_ce);
+  INIT_NS_CLASS_ENTRY(ce, "Couchbase\\Exception", "EventingFunctionPausedException", nullptr);
+  eventing_function_paused_exception_ce =
+    zend_register_internal_class_ex(&ce, couchbase_exception_ce);
   INIT_NS_CLASS_ENTRY(ce, "Couchbase\\Exception", "FeatureNotAvailableException", nullptr);
   feature_not_available_exception_ce = zend_register_internal_class_ex(&ce, couchbase_exception_ce);
   INIT_NS_CLASS_ENTRY(ce, "Couchbase\\Exception", "GroupNotFoundException", nullptr);
@@ -453,6 +484,20 @@ map_error_to_exception(const core_error_info& info)
         return user_exists_exception_ce;
       case couchbase::errc::management::user_not_found:
         return user_not_found_exception_ce;
+      case couchbase::errc::management::eventing_function_not_found:
+        return eventing_function_not_found_exception_ce;
+      case couchbase::errc::management::eventing_function_not_deployed:
+        return eventing_function_not_deployed_exception_ce;
+      case couchbase::errc::management::eventing_function_compilation_failure:
+        return eventing_function_compilation_failure_exception_ce;
+      case couchbase::errc::management::eventing_function_identical_keyspace:
+        return eventing_function_identical_keyspace_exception_ce;
+      case couchbase::errc::management::eventing_function_not_bootstrapped:
+        return eventing_function_not_bootstrapped_exception_ce;
+      case couchbase::errc::management::eventing_function_deployed:
+        return eventing_function_deployed_exception_ce;
+      case couchbase::errc::management::eventing_function_paused:
+        return eventing_function_paused_exception_ce;
       default:
         break;
     }
