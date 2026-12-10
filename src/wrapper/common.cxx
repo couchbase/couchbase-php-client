@@ -45,6 +45,7 @@ zend_class_entry* collection_exists_exception_ce;
 zend_class_entry* collection_not_found_exception_ce;
 zend_class_entry* compilation_failure_exception_ce;
 zend_class_entry* consistency_mismatch_exception_ce;
+zend_class_entry* conversational_chat_currently_unavailable_exception_ce;
 zend_class_entry* dataset_exists_exception_ce;
 zend_class_entry* dataset_not_found_exception_ce;
 zend_class_entry* dataverse_exists_exception_ce;
@@ -87,6 +88,7 @@ zend_class_entry* path_too_deep_exception_ce;
 zend_class_entry* permission_denied_exception_ce;
 zend_class_entry* planning_failure_exception_ce;
 zend_class_entry* prepared_statement_failure_exception_ce;
+zend_class_entry* rate_limited_exception_ce;
 zend_class_entry* replica_index_currently_unavailable_exception_ce;
 zend_class_entry* replica_index_out_of_bounds_exception_ce;
 zend_class_entry* request_canceled_exception_ce;
@@ -155,6 +157,10 @@ initialize_exceptions(const zend_function_entry* exception_functions)
   compilation_failure_exception_ce = zend_register_internal_class_ex(&ce, couchbase_exception_ce);
   INIT_NS_CLASS_ENTRY(ce, "Couchbase\\Exception", "ConsistencyMismatchException", nullptr);
   consistency_mismatch_exception_ce = zend_register_internal_class_ex(&ce, couchbase_exception_ce);
+  INIT_NS_CLASS_ENTRY(
+    ce, "Couchbase\\Exception", "ConversationalChatCurrentlyUnavailableException", nullptr);
+  conversational_chat_currently_unavailable_exception_ce =
+    zend_register_internal_class_ex(&ce, couchbase_exception_ce);
   INIT_NS_CLASS_ENTRY(ce, "Couchbase\\Exception", "DatasetExistsException", nullptr);
   dataset_exists_exception_ce = zend_register_internal_class_ex(&ce, couchbase_exception_ce);
   INIT_NS_CLASS_ENTRY(ce, "Couchbase\\Exception", "DatasetNotFoundException", nullptr);
@@ -248,6 +254,8 @@ initialize_exceptions(const zend_function_entry* exception_functions)
   INIT_NS_CLASS_ENTRY(ce, "Couchbase\\Exception", "PreparedStatementFailureException", nullptr);
   prepared_statement_failure_exception_ce =
     zend_register_internal_class_ex(&ce, couchbase_exception_ce);
+  INIT_NS_CLASS_ENTRY(ce, "Couchbase\\Exception", "RateLimitedException", nullptr);
+  rate_limited_exception_ce = zend_register_internal_class_ex(&ce, couchbase_exception_ce);
   INIT_NS_CLASS_ENTRY(
     ce, "Couchbase\\Exception", "ReplicaIndexCurrentlyUnavailableException", nullptr);
   replica_index_currently_unavailable_exception_ce =
@@ -350,6 +358,8 @@ map_error_to_exception(const core_error_info& info)
         return decoding_failure_exception_ce;
       case couchbase::errc::common::scope_not_found:
         return scope_not_found_exception_ce;
+      case couchbase::errc::common::rate_limited:
+        return rate_limited_exception_ce;
       default:
         break;
     }
@@ -464,6 +474,8 @@ map_error_to_exception(const core_error_info& info)
         return index_failure_exception_ce;
       case couchbase::errc::query::prepared_statement_failure:
         return prepared_statement_failure_exception_ce;
+      case couchbase::errc::query::conversational_chat_currently_unavailable:
+        return conversational_chat_currently_unavailable_exception_ce;
       default:
         break;
     }
@@ -605,14 +617,49 @@ error_context_to_zval(const query_error_context& ctx,
                     "firstErrorMessage",
                     ctx.first_error_message.data(),
                     ctx.first_error_message.size());
-  enhanced_error_message =
-    fmt::format("serverError={}, \"{}\"", ctx.first_error_code, ctx.first_error_message);
+  if (ctx.first_error_reason_code.has_value() || !ctx.first_error_reason_message.empty()) {
+    zval reason;
+    array_init(&reason);
+    if (ctx.first_error_reason_code.has_value()) {
+      add_assoc_long(&reason, "code", static_cast<zend_long>(ctx.first_error_reason_code.value()));
+    }
+    if (!ctx.first_error_reason_message.empty()) {
+      add_assoc_stringl(&reason,
+                        "message",
+                        ctx.first_error_reason_message.data(),
+                        ctx.first_error_reason_message.size());
+    }
+    add_assoc_zval(return_value, "firstErrorReason", &reason);
+  }
+  if (ctx.first_error_code > 0 || !ctx.first_error_message.empty()) {
+    enhanced_error_message =
+      fmt::format("serverError={}, \"{}\"", ctx.first_error_code, ctx.first_error_message);
+  }
   add_assoc_stringl(return_value, "statement", ctx.statement.data(), ctx.statement.size());
   if (ctx.parameters) {
     add_assoc_stringl(
       return_value, "parameters", ctx.parameters.value().data(), ctx.parameters.value().size());
   }
   common_http_error_context_to_zval(ctx, return_value, enhanced_error_message);
+}
+
+static void
+error_context_to_zval(const conversational_query_error_context& ctx,
+                      zval* return_value,
+                      std::string& enhanced_error_message)
+{
+  error_context_to_zval(
+    static_cast<const query_error_context&>(ctx), return_value, enhanced_error_message);
+  if (!ctx.operation.empty()) {
+    add_assoc_stringl(return_value, "operation", ctx.operation.data(), ctx.operation.size());
+  }
+  if (ctx.chat_id) {
+    add_assoc_stringl(
+      return_value, "chatId", ctx.chat_id.value().data(), ctx.chat_id.value().size());
+  }
+  if (ctx.owner) {
+    add_assoc_stringl(return_value, "owner", ctx.owner.value().data(), ctx.owner.value().size());
+  }
 }
 
 static void

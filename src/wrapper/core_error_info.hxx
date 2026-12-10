@@ -80,8 +80,16 @@ struct subdocument_error_context : public key_value_error_context {
 struct query_error_context : public common_http_error_context {
   std::uint64_t first_error_code{};
   std::string first_error_message{};
+  std::optional<std::uint64_t> first_error_reason_code{};
+  std::string first_error_reason_message{};
   std::string statement{};
   std::optional<std::string> parameters{};
+};
+
+struct conversational_query_error_context : public query_error_context {
+  std::string operation{};
+  std::optional<std::string> chat_id{};
+  std::optional<std::string> owner{};
 };
 
 struct analytics_error_context : public common_http_error_context {
@@ -134,6 +142,7 @@ struct core_error_info {
                generic_error_context,
                key_value_error_context,
                query_error_context,
+               conversational_query_error_context,
                analytics_error_context,
                view_query_error_context,
                search_error_context,

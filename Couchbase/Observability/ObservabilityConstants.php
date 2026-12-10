@@ -55,6 +55,12 @@ interface ObservabilityConstants
 
     // Query Operations
     public const OP_QUERY = "query";
+    public const OP_CONVERSATIONAL_QUERY = "conversational_query";
+    public const OP_CONVERSATIONAL_QUERY_BEGIN_CHAT = "conversational_query_begin_chat";
+    public const OP_CONVERSATIONAL_QUERY_ASK = "conversational_query_ask";
+    public const OP_CONVERSATIONAL_QUERY_PAUSE = "conversational_query_pause";
+    public const OP_CONVERSATIONAL_QUERY_RESUME = "conversational_query_resume";
+    public const OP_CONVERSATIONAL_QUERY_END = "conversational_query_end";
     public const OP_SEARCH_QUERY = "search";
     public const OP_ANALYTICS_QUERY = "analytics";
     public const OP_VIEW_QUERY = "views";
