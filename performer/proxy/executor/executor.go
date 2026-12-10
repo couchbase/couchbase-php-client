@@ -9,6 +9,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/couchbaselabs/transactions-fit-performer/connections"
 	"github.com/couchbaselabs/transactions-fit-performer/counter"
 	"github.com/couchbaselabs/transactions-fit-performer/phpbackend"
 	"github.com/couchbaselabs/transactions-fit-performer/sender"
@@ -32,10 +33,12 @@ type Executor struct {
 	logger      *logrus.Logger
 	phpClient   *phpbackend.Client
 	connection  phpbackend.ConnectionParams
+	chats       *connections.ChatStore
 }
 
 func NewExecutor(counters *counter.Counters, runID string, streamOwner *fitStreams.StreamOwner,
-	logger *logrus.Logger, phpClient *phpbackend.Client, connection phpbackend.ConnectionParams) *Executor {
+	logger *logrus.Logger, phpClient *phpbackend.Client, connection phpbackend.ConnectionParams,
+	chats *connections.ChatStore) *Executor {
 	return &Executor{
 		counters:    counters,
 		runID:       runID,
@@ -43,6 +46,7 @@ func NewExecutor(counters *counter.Counters, runID string, streamOwner *fitStrea
 		logger:      logger,
 		phpClient:   phpClient,
 		connection:  connection,
+		chats:       chats,
 	}
 }
 
@@ -105,6 +109,8 @@ func (e *Executor) performClusterCommand(cmd *sdk.ClusterLevelCommand, returnRes
 	switch op := cmd.Command.(type) {
 	case *sdk.ClusterLevelCommand_WaitUntilReady:
 		return e.performWaitUntilReady(nil, op.WaitUntilReady, returnResult, sender)
+	case *sdk.ClusterLevelCommand_ConversationalQuery:
+		return e.performConversationalQuery(op.ConversationalQuery, returnResult, sender)
 	default:
 		e.sendUnimplemented(fmt.Sprintf("cluster-level %T", op), sender)
 		return false
