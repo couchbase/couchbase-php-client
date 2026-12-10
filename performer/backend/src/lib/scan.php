@@ -69,6 +69,7 @@ function scanOptions(array $o): ScanOptions
     if (isset($o['consistentWith'])) {
         $options->consistentWith(mutationState($o['consistentWith']));
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }

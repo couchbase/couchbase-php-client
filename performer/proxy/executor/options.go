@@ -16,12 +16,10 @@ func insertOptions(opts *kv.InsertOptions) (*phpbackend.Options, error) {
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
 	out := &phpbackend.Options{
 		TimeoutMillis: opts.TimeoutMsecs,
+		ParentSpanId:  opts.ParentSpanId,
 	}
 	if err := setExpiry(out, opts.Expiry); err != nil {
 		return nil, err
@@ -36,14 +34,12 @@ func replaceOptions(opts *kv.ReplaceOptions) (*phpbackend.Options, error) {
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
 	out := &phpbackend.Options{
 		TimeoutMillis:  opts.TimeoutMsecs,
 		PreserveExpiry: opts.PreserveExpiry,
 		Cas:            casToString(opts.Cas),
+		ParentSpanId:   opts.ParentSpanId,
 	}
 	if err := setExpiry(out, opts.Expiry); err != nil {
 		return nil, err
@@ -58,13 +54,11 @@ func upsertOptions(opts *kv.UpsertOptions) (*phpbackend.Options, error) {
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
 	out := &phpbackend.Options{
 		TimeoutMillis:  opts.TimeoutMsecs,
 		PreserveExpiry: opts.PreserveExpiry,
+		ParentSpanId:   opts.ParentSpanId,
 	}
 	if err := setExpiry(out, opts.Expiry); err != nil {
 		return nil, err
@@ -79,13 +73,11 @@ func removeOptions(opts *kv.RemoveOptions) (*phpbackend.Options, error) {
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
 	out := &phpbackend.Options{
 		TimeoutMillis: opts.TimeoutMsecs,
 		Cas:           casToString(opts.Cas),
+		ParentSpanId:  opts.ParentSpanId,
 	}
 	return out, setDurability(out, opts.Durability)
 }
@@ -94,13 +86,11 @@ func appendOptions(opts *kv.AppendOptions) (*phpbackend.Options, error) {
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
 	out := &phpbackend.Options{
 		TimeoutMillis: opts.TimeoutMsecs,
 		Cas:           casToString(opts.Cas),
+		ParentSpanId:  opts.ParentSpanId,
 	}
 	return out, setDurability(out, opts.Durability)
 }
@@ -109,13 +99,11 @@ func prependOptions(opts *kv.PrependOptions) (*phpbackend.Options, error) {
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
 	out := &phpbackend.Options{
 		TimeoutMillis: opts.TimeoutMsecs,
 		Cas:           casToString(opts.Cas),
+		ParentSpanId:  opts.ParentSpanId,
 	}
 	return out, setDurability(out, opts.Durability)
 }
@@ -124,14 +112,12 @@ func incrementOptions(opts *kv.IncrementOptions) (*phpbackend.Options, error) {
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
 	out := &phpbackend.Options{
 		TimeoutMillis: opts.TimeoutMsecs,
 		Delta:         opts.Delta,
 		Initial:       opts.Initial,
+		ParentSpanId:  opts.ParentSpanId,
 	}
 	if err := setExpiry(out, opts.Expiry); err != nil {
 		return nil, err
@@ -143,14 +129,12 @@ func decrementOptions(opts *kv.DecrementOptions) (*phpbackend.Options, error) {
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
 	out := &phpbackend.Options{
 		TimeoutMillis: opts.TimeoutMsecs,
 		Delta:         opts.Delta,
 		Initial:       opts.Initial,
+		ParentSpanId:  opts.ParentSpanId,
 	}
 	if err := setExpiry(out, opts.Expiry); err != nil {
 		return nil, err
@@ -162,9 +146,6 @@ func mutateInOptions(opts *mutatein.MutateInOptions) (*phpbackend.Options, error
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
 	out := &phpbackend.Options{
 		TimeoutMillis:   opts.TimeoutMillis,
@@ -172,6 +153,7 @@ func mutateInOptions(opts *mutatein.MutateInOptions) (*phpbackend.Options, error
 		PreserveExpiry:  opts.PreserveExpiry,
 		AccessDeleted:   opts.AccessDeleted,
 		CreateAsDeleted: opts.CreateAsDeleted,
+		ParentSpanId:    opts.ParentSpanId,
 	}
 	if opts.StoreSemantics != nil {
 		semantics := opts.StoreSemantics.String()
@@ -187,11 +169,8 @@ func getAndLockOptions(opts *kv.GetAndLockOptions) (*phpbackend.Options, error) 
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
-	out := &phpbackend.Options{TimeoutMillis: opts.TimeoutMsecs}
+	out := &phpbackend.Options{TimeoutMillis: opts.TimeoutMsecs, ParentSpanId: opts.ParentSpanId}
 	return out, setTranscoder(out, opts.Transcoder)
 }
 
@@ -199,11 +178,8 @@ func getAndTouchOptions(opts *kv.GetAndTouchOptions) (*phpbackend.Options, error
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
-	out := &phpbackend.Options{TimeoutMillis: opts.TimeoutMsecs}
+	out := &phpbackend.Options{TimeoutMillis: opts.TimeoutMsecs, ParentSpanId: opts.ParentSpanId}
 	return out, setTranscoder(out, opts.Transcoder)
 }
 
@@ -211,11 +187,8 @@ func getAllReplicasOptions(opts *kv.GetAllReplicasOptions) (*phpbackend.Options,
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
-	out := &phpbackend.Options{TimeoutMillis: opts.TimeoutMsecs}
+	out := &phpbackend.Options{TimeoutMillis: opts.TimeoutMsecs, ParentSpanId: opts.ParentSpanId}
 	setReadPreference(out, opts.ReadPreference)
 	return out, setTranscoder(out, opts.Transcoder)
 }
@@ -224,11 +197,8 @@ func getAnyReplicaOptions(opts *kv.GetAnyReplicaOptions) (*phpbackend.Options, e
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
-	out := &phpbackend.Options{TimeoutMillis: opts.TimeoutMsecs}
+	out := &phpbackend.Options{TimeoutMillis: opts.TimeoutMsecs, ParentSpanId: opts.ParentSpanId}
 	setReadPreference(out, opts.ReadPreference)
 	return out, setTranscoder(out, opts.Transcoder)
 }
@@ -237,57 +207,38 @@ func touchOptions(opts *kv.TouchOptions) (*phpbackend.Options, error) {
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
-	return &phpbackend.Options{TimeoutMillis: opts.TimeoutMsecs}, nil
+	return &phpbackend.Options{TimeoutMillis: opts.TimeoutMsecs, ParentSpanId: opts.ParentSpanId}, nil
 }
 
 func unlockOptions(opts *kv.UnlockOptions) (*phpbackend.Options, error) {
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
-	return &phpbackend.Options{TimeoutMillis: opts.TimeoutMsecs}, nil
+	return &phpbackend.Options{TimeoutMillis: opts.TimeoutMsecs, ParentSpanId: opts.ParentSpanId}, nil
 }
 
 func existsOptions(opts *kv.ExistsOptions) (*phpbackend.Options, error) {
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
-	return &phpbackend.Options{TimeoutMillis: opts.TimeoutMsecs}, nil
+	return &phpbackend.Options{TimeoutMillis: opts.TimeoutMsecs, ParentSpanId: opts.ParentSpanId}, nil
 }
 
 func getOptions(opts *kv.GetOptions) (*phpbackend.Options, error) {
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
 	out := &phpbackend.Options{
 		TimeoutMillis: opts.TimeoutMsecs,
 		WithExpiry:    opts.WithExpiry,
 		Projections:   opts.Projection,
+		ParentSpanId:  opts.ParentSpanId,
 	}
 	return out, setTranscoder(out, opts.Transcoder)
-}
-
-func rejectParentSpan(id *string) error {
-	if id != nil {
-		return errors.New("parent_span_id was set but the performer implements no span registry " +
-			"(SpanCreate/SpanFinish are unimplemented)")
-	}
-	return nil
 }
 
 func setExpiry(out *phpbackend.Options, expiry *shared.Expiry) error {

@@ -74,9 +74,6 @@ func scanOptions(opts *rangescan.ScanOptions) (*phpbackend.Options, error) {
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
 	out := &phpbackend.Options{
 		TimeoutMillis:  opts.TimeoutMsecs,
@@ -86,6 +83,7 @@ func scanOptions(opts *rangescan.ScanOptions) (*phpbackend.Options, error) {
 		BatchTimeLimit: opts.BatchTimeLimit,
 		Concurrency:    opts.Concurrency,
 		ConsistentWith: mutationTokens(opts.ConsistentWith),
+		ParentSpanId:   opts.ParentSpanId,
 	}
 	if opts.Sort != nil {
 		// Forwarded so the backend rejects it; sorting was removed from the RFC.

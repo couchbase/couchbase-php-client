@@ -8,22 +8,43 @@ use Couchbase\CertificateAuthenticator;
 use Couchbase\Cluster;
 use Couchbase\ClusterOptions;
 use Couchbase\JwtAuthenticator;
+use Couchbase\NoopTracer;
 use Couchbase\PasswordAuthenticator;
 
 // Runs per request. Hashing the FIT connection id into userAgentExtra isolates
 // sequential connections to the same connstr in the persistent cache.
 
-function connectCluster(array $connection): Cluster
-{
-    return Cluster::connect($connection['connstr'], clusterOptions($connection));
+function connectCluster(
+    array $connection,
+    ?PerformerTracer &$tracer = null,
+    ?PerformerMeter &$meter = null
+): Cluster {
+    return Cluster::connect($connection['connstr'], clusterOptions($connection, $tracer, $meter));
 }
 
-function clusterOptions(array $connection): ClusterOptions
-{
+function clusterOptions(
+    array $connection,
+    ?PerformerTracer &$tracer = null,
+    ?PerformerMeter &$meter = null
+): ClusterOptions {
     $options = new ClusterOptions();
     $options->authenticator(clusterAuthenticator($connection['auth']));
     if (!empty($connection['id'])) {
         $options->userAgentExtra('fit/' . substr(hash('sha256', (string) $connection['id']), 0, 16));
+    }
+
+    $obs = $connection['observability'] ?? null;
+    if (is_array($obs)) {
+        if (!empty($obs['useNoopTracer'])) {
+            $options->tracer(new NoopTracer());
+        } elseif (!empty($obs['recordSpans'])) {
+            $tracer = new PerformerTracer();
+            $options->tracer($tracer);
+        }
+        if (!empty($obs['recordMetrics'])) {
+            $meter = new PerformerMeter();
+            $options->meter($meter);
+        }
     }
 
     $c = $connection['clusterConfig'] ?? [];

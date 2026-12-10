@@ -3,6 +3,7 @@ package frontend
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
@@ -14,10 +15,12 @@ import (
 	"github.com/couchbaselabs/transactions-fit-performer/connections"
 	"github.com/couchbaselabs/transactions-fit-performer/counter"
 	"github.com/couchbaselabs/transactions-fit-performer/executor"
+	"github.com/couchbaselabs/transactions-fit-performer/observability"
 	"github.com/couchbaselabs/transactions-fit-performer/phpbackend"
 	"github.com/couchbaselabs/transactions-fit-performer/protocol/run"
 
 	"github.com/couchbaselabs/transactions-fit-performer/protocol"
+	protoObs "github.com/couchbaselabs/transactions-fit-performer/protocol/observability"
 	"github.com/couchbaselabs/transactions-fit-performer/protocol/performer"
 	"github.com/couchbaselabs/transactions-fit-performer/protocol/shared"
 
@@ -35,6 +38,7 @@ type Performer struct {
 	streams          *fitStreams.StreamOwner
 	phpClient        *phpbackend.Client
 	connections      *connections.Registry
+	spans            *observability.SpanRegistry
 	// Outlives any single Run: SetCounter/ClearAllCounters arrive between runs.
 	counters *counter.Counters
 	protocol.UnimplementedPerformerServiceServer
@@ -47,6 +51,7 @@ func NewPerformer(logger *logrus.Logger, version string, phpBackendURL string) *
 		streams:          fitStreams.NewStreamOwner(logger),
 		phpClient:        phpbackend.New(phpBackendURL),
 		connections:      connections.NewRegistry(),
+		spans:            observability.NewSpanRegistry(),
 		counters:         counter.NewCounters(),
 	}
 }
@@ -66,6 +71,8 @@ func (ts *Performer) PerformerCapsFetch(context.Context, *performer.PerformerCap
 		protoSDK.Caps_SDK_KV_RANGE_SCAN,
 		protoSDK.Caps_WAIT_UNTIL_READY,
 		protoSDK.Caps_SDK_CONVERSATIONAL_QUERY,
+		protoSDK.Caps_SDK_STABLE_OTEL_SEMANTIC_CONVENTIONS,
+		protoSDK.Caps_SDK_STABLE_OTEL_SEMANTIC_CONVENTIONS_EMITTED_BY_DEFAULT,
 	}
 
 	// Not CLUSTER_CONFIG_1: PHP ClusterOptions lacks transcoder and num_kv_connections.
@@ -74,6 +81,7 @@ func (ts *Performer) PerformerCapsFetch(context.Context, *performer.PerformerCap
 		performer.Caps_CLUSTER_CONFIG_CERT,
 		performer.Caps_CLUSTER_CONFIG_INSECURE,
 		performer.Caps_TIMING_ON_FAILED_OPS,
+		performer.Caps_OBSERVABILITY_1,
 	}
 
 	return &performer.PerformerCapsFetchResponse{
@@ -91,7 +99,7 @@ func (ts *Performer) Echo(_ctx context.Context, req *shared.EchoRequest) (*share
 	return &shared.EchoResponse{}, nil
 }
 
-func (ts *Performer) ClusterConnectionCreate(_ctx context.Context, req *shared.ClusterConnectionCreateRequest) (*shared.ClusterConnectionCreateResponse, error) {
+func (ts *Performer) ClusterConnectionCreate(ctx context.Context, req *shared.ClusterConnectionCreateRequest) (*shared.ClusterConnectionCreateResponse, error) {
 	ts.logger.Log(logrus.InfoLevel, "ClusterConnectionCreate called")
 
 	params, err := executor.ConnectionParams(req)
@@ -99,15 +107,29 @@ func (ts *Performer) ClusterConnectionCreate(_ctx context.Context, req *shared.C
 		return nil, status.Errorf(codes.InvalidArgument, "cannot apply the requested cluster options for %s: %v", req.ClusterConnectionId, err)
 	}
 
+	var obsProvider *observability.Provider
+	if obsCfg := req.GetClusterConfig().GetObservabilityConfig(); obsCfg != nil {
+		obsProvider, err = observability.NewProvider(ctx, obsCfg)
+		if err != nil {
+			return nil, status.Errorf(codes.Unknown, "failed to configure observability for %s: %v", req.ClusterConnectionId, err)
+		}
+		params.Observability = obsProvider.Params()
+	}
+
 	// Don't log config contents: they hold credentials.
 	ts.logger.Logf(logrus.InfoLevel, "Creating connection %s to %s with %s auth, cluster config present: %t",
 		req.ClusterConnectionId, params.Connstr, params.Auth.Kind, params.Config != nil)
 
 	if err := ts.phpClient.CheckConnection(params); err != nil {
+		if obsProvider != nil {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			_ = obsProvider.Shutdown(shutdownCtx)
+			cancel()
+		}
 		return nil, status.Errorf(codes.Unknown, "failed to create the connection %s: %v", req.ClusterConnectionId, err)
 	}
 
-	count := ts.connections.Add(req.ClusterConnectionId, params)
+	count := ts.connections.Add(req.ClusterConnectionId, params, obsProvider)
 
 	return &shared.ClusterConnectionCreateResponse{
 		ClusterConnectionCount: int32(count),
@@ -126,7 +148,15 @@ func (ts *Performer) ClusterConnectionClose(_ctx context.Context, req *shared.Cl
 		ts.logger.Logf(logrus.WarnLevel, "failed to close connection %s on php backend: %v", req.ClusterConnectionId, err)
 	}
 
-	count := ts.connections.Remove(req.ClusterConnectionId)
+	ts.spans.RemoveByConnection(req.ClusterConnectionId)
+	count, obsProvider := ts.connections.Remove(req.ClusterConnectionId)
+	if obsProvider != nil {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := obsProvider.Shutdown(shutdownCtx); err != nil {
+			ts.logger.Logf(logrus.WarnLevel, "failed to shutdown observability for %s: %v", req.ClusterConnectionId, err)
+		}
+		cancel()
+	}
 
 	return &shared.ClusterConnectionCloseResponse{
 		ClusterConnectionCount: int32(count),
@@ -141,10 +171,34 @@ func (ts *Performer) DisconnectConnections(_ctx context.Context,
 		if err := ts.phpClient.CloseConnection(params); err != nil {
 			ts.logger.Logf(logrus.WarnLevel, "failed to close connection %s on php backend: %v", id, err)
 		}
-		ts.connections.Remove(id)
+		ts.spans.RemoveByConnection(id)
+		_, obsProvider := ts.connections.Remove(id)
+		if obsProvider != nil {
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			_ = obsProvider.Shutdown(shutdownCtx)
+			cancel()
+		}
 	}
 
 	return &shared.DisconnectConnectionsResponse{}, nil
+}
+
+func (ts *Performer) SpanCreate(_ctx context.Context, req *protoObs.SpanCreateRequest) (*protoObs.SpanCreateResponse, error) {
+	if _, err := ts.connections.Get(req.GetClusterConnectionId()); err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "connection not known for %s", req.GetClusterConnectionId())
+	}
+	obsProvider := ts.connections.Observability(req.GetClusterConnectionId())
+	if err := ts.spans.Create(req, obsProvider); err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "failed to create span %s: %v", req.GetId(), err)
+	}
+	return &protoObs.SpanCreateResponse{}, nil
+}
+
+func (ts *Performer) SpanFinish(_ctx context.Context, req *protoObs.SpanFinishRequest) (*protoObs.SpanFinishResponse, error) {
+	if err := ts.spans.Finish(req.GetId()); err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "failed to finish span %s: %v", req.GetId(), err)
+	}
+	return &protoObs.SpanFinishResponse{}, nil
 }
 
 // StreamCancel stops the stream; how far the cancel reaches depends on its source (see executor/stream.go).
@@ -249,7 +303,9 @@ func (p *Performer) Run(request *run.Request, server protocol.PerformerService_R
 
 	runID := uuid.NewString()
 
-	exec := executor.NewExecutor(p.counters, runID, p.streams, p.logger, p.phpClient, connParams, chatStore)
+	obsProvider := p.connections.Observability(workloads.Workloads.ClusterConnectionId)
+
+	exec := executor.NewExecutor(p.counters, runID, p.streams, p.logger, p.phpClient, connParams, chatStore, obsProvider, p.spans)
 
 	batchHandler := common.NewBatcher(server, p.logger, onError, batchSize)
 
