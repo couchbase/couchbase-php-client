@@ -37,6 +37,8 @@ use Couchbase\Management\EventingFunctionDeploymentStatus;
 use Couchbase\Management\EventingFunctionKeyspace;
 use Couchbase\Management\EventingFunctionLanguageCompatibility;
 use Couchbase\Management\EventingFunctionLogLevel;
+use Couchbase\Management\EventingFunctionManager;
+use Couchbase\Management\EventingFunctionManagerInterface;
 use Couchbase\Management\EventingFunctionProcessingStatus;
 use Couchbase\Management\EventingFunctionSettings;
 use Couchbase\Management\EventingFunctionState;
@@ -52,6 +54,8 @@ use Couchbase\Management\GetAllFunctionsOptions;
 use Couchbase\Management\GetFunctionOptions;
 use Couchbase\Management\PauseFunctionOptions;
 use Couchbase\Management\ResumeFunctionOptions;
+use Couchbase\Management\ScopeEventingFunctionManager;
+use Couchbase\Management\ScopeEventingFunctionManagerInterface;
 use Couchbase\Management\UndeployFunctionOptions;
 use Couchbase\Management\UpsertFunctionOptions;
 use Couchbase\QueryScanConsistency;
@@ -383,6 +387,16 @@ class EventingFunctionUnitTest extends Helpers\CouchbaseTestCase
         $this->assertFalse($stateReflection->hasProperty('functionScope'));
         $this->assertFalse($stateReflection->hasProperty('function_scope'));
         $this->assertFalse($stateReflection->hasMethod('functionScope'));
+    }
+
+    public function testClusterAndScopeManagersHaveNoInheritanceRelationship()
+    {
+        $this->assertFalse(is_subclass_of(ScopeEventingFunctionManager::class, EventingFunctionManager::class));
+        $this->assertFalse(is_subclass_of(EventingFunctionManager::class, ScopeEventingFunctionManager::class));
+        $this->assertFalse(is_subclass_of(ScopeEventingFunctionManager::class, EventingFunctionManagerInterface::class));
+        $this->assertFalse(is_subclass_of(EventingFunctionManager::class, ScopeEventingFunctionManagerInterface::class));
+        $this->assertFalse(is_subclass_of(ScopeEventingFunctionManagerInterface::class, EventingFunctionManagerInterface::class));
+        $this->assertFalse(is_subclass_of(EventingFunctionManagerInterface::class, ScopeEventingFunctionManagerInterface::class));
     }
 
     public function testEventingExceptionsAreRegisteredAndExtendCouchbaseException()

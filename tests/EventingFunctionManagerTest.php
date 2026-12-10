@@ -44,6 +44,7 @@ use Couchbase\Management\EventingFunctionUrlAuthBearer;
 use Couchbase\Management\EventingFunctionUrlAuthDigest;
 use Couchbase\Management\EventingFunctionUrlBinding;
 use Couchbase\Management\EventingFunctionUrlNoAuth;
+use Couchbase\Management\ScopeEventingFunctionManagerInterface;
 use Couchbase\ServiceType;
 
 include_once __DIR__ . "/Helpers/CouchbaseTestCase.php";
@@ -90,7 +91,68 @@ JS;
         }
     }
 
-    private function findFunctionState(EventingFunctionManagerInterface $manager, string $name): ?EventingFunctionState
+    private function eventingNodeCount(
+        EventingFunctionManagerInterface|ScopeEventingFunctionManagerInterface $manager
+    ): int
+    {
+        return max(1, $manager->functionsStatus()->numEventingNodes());
+    }
+
+    private function waitForFunctionPresent(
+        EventingFunctionManagerInterface|ScopeEventingFunctionManagerInterface $manager,
+        string $name
+    ): EventingFunction
+    {
+        $nodes = $this->eventingNodeCount($manager);
+        return $this->retryFor(
+            30,
+            500,
+            function () use ($manager, $name, $nodes): EventingFunction {
+                $fetched = null;
+                for ($i = 0; $i < $nodes; $i++) {
+                    $fetched = $manager->getFunction($name);
+                }
+                for ($i = 0; $i < $nodes; $i++) {
+                    $names = array_map(
+                        fn (EventingFunction $fn) => $fn->name(),
+                        $manager->getAllFunctions()
+                    );
+                    if (!in_array($name, $names, true)) {
+                        throw new RuntimeException("Function '$name' not yet visible in getAllFunctions()");
+                    }
+                }
+                return $fetched;
+            }
+        );
+    }
+
+    private function waitForFunctionAbsent(
+        EventingFunctionManagerInterface|ScopeEventingFunctionManagerInterface $manager,
+        string $name
+    ): void
+    {
+        $nodes = $this->eventingNodeCount($manager);
+        $this->retryFor(
+            30,
+            500,
+            function () use ($manager, $name, $nodes): bool {
+                for ($i = 0; $i < $nodes; $i++) {
+                    try {
+                        $manager->getFunction($name);
+                    } catch (EventingFunctionNotFoundException $ex) {
+                        continue;
+                    }
+                    throw new RuntimeException("Function '$name' still exists after drop");
+                }
+                return true;
+            }
+        );
+    }
+
+    private function findFunctionState(
+        EventingFunctionManagerInterface|ScopeEventingFunctionManagerInterface $manager,
+        string $name
+    ): ?EventingFunctionState
     {
         $status = $manager->functionsStatus();
         foreach ($status->functions() as $fn) {
@@ -102,7 +164,7 @@ JS;
     }
 
     private function waitForFunctionStatus(
-        EventingFunctionManagerInterface $manager,
+        EventingFunctionManagerInterface|ScopeEventingFunctionManagerInterface $manager,
         string $name,
         string $expectedStatus,
         int $timeoutSeconds = 180
@@ -130,7 +192,10 @@ JS;
         );
     }
 
-    private function cleanupFunction(EventingFunctionManagerInterface $manager, string $name): void
+    private function cleanupFunction(
+        EventingFunctionManagerInterface|ScopeEventingFunctionManagerInterface $manager,
+        string $name
+    ): void
     {
         $deadline = time() + 180;
         while (time() <= $deadline) {
@@ -208,6 +273,7 @@ JS;
                         EventingFunctionKeyspace::build($sourceBucket)
                     );
                     $manager->upsertFunction($fn);
+                    $this->waitForFunctionPresent($manager, $missingBucketFnName);
                     $manager->deployFunction($missingBucketFnName);
                 },
                 BucketNotFoundException::class
@@ -235,11 +301,10 @@ JS;
         }
     }
 
-    public function testClusterEventingFunctionLifecycle()
+    private function runLifecycle(
+        EventingFunctionManagerInterface|ScopeEventingFunctionManagerInterface $manager
+    ): void
     {
-        $this->skipIfNoEventing();
-
-        $manager = $this->connectCluster()->eventingFunctions();
         $functionName = $this->uniqueId("evtfn");
         $sourceBucket = self::env()->bucketName();
         $metaBucket = $this->createMetadataBucket();
@@ -295,13 +360,7 @@ JS;
 
             $manager->upsertFunction($function);
 
-            $fetched = $this->retryFor(
-                30,
-                500,
-                function () use ($manager, $functionName) {
-                    return $manager->getFunction($functionName);
-                }
-            );
+            $fetched = $this->waitForFunctionPresent($manager, $functionName);
             $this->assertEquals($functionName, $fetched->name());
             $this->assertEquals(self::VALID_SOURCE_CODE, $fetched->code());
             $this->assertEquals($sourceBucket, $fetched->sourceKeyspace()->bucket());
@@ -414,20 +473,116 @@ JS;
 
             $manager->dropFunction($functionName);
 
-            $this->retryFor(
-                30,
-                500,
-                function () use ($manager, $functionName) {
-                    try {
-                        $manager->getFunction($functionName);
-                    } catch (EventingFunctionNotFoundException $ex) {
-                        return true;
-                    }
-                    throw new RuntimeException("Function '$functionName' still exists after drop");
-                }
-            );
+            $this->waitForFunctionAbsent($manager, $functionName);
         } finally {
             $this->cleanupFunction($manager, $functionName);
+            $this->dropBucketQuietly($metaBucket);
+        }
+    }
+
+    public function testClusterEventingFunctionLifecycle()
+    {
+        $this->skipIfNoEventing();
+
+        $this->runLifecycle($this->connectCluster()->eventingFunctions());
+    }
+
+    public function testScopeEventingFunctionLifecycle()
+    {
+        $this->skipIfNoEventing();
+        $this->skipIfUnsupported($this->version()->supportsScopedEventingFunctions());
+
+        $scopeManager = $this->openBucket()->defaultScope()->eventingFunctions();
+        $this->runLifecycle($scopeManager);
+    }
+
+    public function testScopeEventingFunctionFiltering()
+    {
+        $this->skipIfNoEventing();
+        $this->skipIfUnsupported($this->version()->supportsScopedEventingFunctions());
+
+        $clusterManager = $this->connectCluster()->eventingFunctions();
+        $scopeManager = $this->openBucket()->defaultScope()->eventingFunctions();
+
+        $adminFunctionName = $this->uniqueId("admin_fn");
+        $scopedFunctionName = $this->uniqueId("scoped_fn");
+        $sharedFunctionName = $this->uniqueId("shared_fn");
+        $sourceBucket = self::env()->bucketName();
+        $metaBucket = $this->createMetadataBucket();
+
+        try {
+            $makeFn = function (string $name, string $description) use ($metaBucket, $sourceBucket): EventingFunction {
+                return EventingFunction::build(
+                    $name,
+                    self::VALID_SOURCE_CODE,
+                    EventingFunctionKeyspace::build($metaBucket),
+                    EventingFunctionKeyspace::build($sourceBucket),
+                    EventingFunctionSettings::build()->setDescription($description)
+                );
+            };
+
+            $clusterManager->upsertFunction($makeFn($adminFunctionName, "admin only"));
+            $scopeManager->upsertFunction($makeFn($scopedFunctionName, "scope only"));
+            $clusterManager->upsertFunction($makeFn($sharedFunctionName, "cluster copy"));
+            $scopeManager->upsertFunction($makeFn($sharedFunctionName, "scoped copy"));
+
+            $this->waitForFunctionPresent($clusterManager, $adminFunctionName);
+            $this->waitForFunctionPresent($scopeManager, $scopedFunctionName);
+            $this->waitForFunctionPresent($clusterManager, $sharedFunctionName);
+            $this->waitForFunctionPresent($scopeManager, $sharedFunctionName);
+
+            $this->assertEquals("cluster copy", $clusterManager->getFunction($sharedFunctionName)->settings()->description());
+            $this->assertEquals("scoped copy", $scopeManager->getFunction($sharedFunctionName)->settings()->description());
+
+            $this->wrapException(
+                function () use ($scopeManager, $adminFunctionName) {
+                    $scopeManager->getFunction($adminFunctionName);
+                },
+                EventingFunctionNotFoundException::class
+            );
+            $this->wrapException(
+                function () use ($clusterManager, $scopedFunctionName) {
+                    $clusterManager->getFunction($scopedFunctionName);
+                },
+                EventingFunctionNotFoundException::class
+            );
+
+            $clusterNames = array_map(
+                fn (EventingFunction $fn) => $fn->name(),
+                $clusterManager->getAllFunctions()
+            );
+            $this->assertContains($adminFunctionName, $clusterNames);
+            $this->assertContains($sharedFunctionName, $clusterNames);
+            $this->assertNotContains($scopedFunctionName, $clusterNames);
+
+            $scopedNames = array_map(
+                fn (EventingFunction $fn) => $fn->name(),
+                $scopeManager->getAllFunctions()
+            );
+            $this->assertContains($scopedFunctionName, $scopedNames);
+            $this->assertContains($sharedFunctionName, $scopedNames);
+            $this->assertNotContains($adminFunctionName, $scopedNames);
+
+            $clusterStatusNames = array_map(
+                fn (EventingFunctionState $st) => $st->name(),
+                $clusterManager->functionsStatus()->functions()
+            );
+            $this->assertContains($adminFunctionName, $clusterStatusNames);
+            $this->assertContains($sharedFunctionName, $clusterStatusNames);
+            $this->assertNotContains($scopedFunctionName, $clusterStatusNames);
+
+            $scopedStatusNames = array_map(
+                fn (EventingFunctionState $st) => $st->name(),
+                $scopeManager->functionsStatus()->functions()
+            );
+            $this->assertContains($scopedFunctionName, $scopedStatusNames);
+            $this->assertContains($sharedFunctionName, $scopedStatusNames);
+            $this->assertNotContains($adminFunctionName, $scopedStatusNames);
+        } finally {
+            $this->cleanupFunction($clusterManager, $adminFunctionName);
+            $this->cleanupFunction($scopeManager, $scopedFunctionName);
+            $this->cleanupFunction($clusterManager, $sharedFunctionName);
+            $this->cleanupFunction($scopeManager, $sharedFunctionName);
             $this->dropBucketQuietly($metaBucket);
         }
     }
