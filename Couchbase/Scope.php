@@ -23,6 +23,8 @@ namespace Couchbase;
 use Couchbase\Exception\CouchbaseException;
 use Couchbase\Exception\InvalidArgumentException;
 use Couchbase\Exception\TimeoutException;
+use Couchbase\Management\ScopeEventingFunctionManager;
+use Couchbase\Management\ScopeEventingFunctionManagerInterface;
 use Couchbase\Management\ScopeSearchIndexManager;
 use Couchbase\Management\ScopeSearchIndexManagerInterface;
 use Couchbase\Observability\ObservabilityConstants;
@@ -219,5 +221,18 @@ class Scope implements ScopeInterface
     public function searchIndexes(): ScopeSearchIndexManagerInterface
     {
         return new ScopeSearchIndexManager($this->core, $this->bucketName, $this->name, $this->observability);
+    }
+
+    /**
+     * Provides access to Eventing function management services at the scope level.
+     *
+     * Requires Couchbase Server 7.1 or later.
+     *
+     * @return ScopeEventingFunctionManagerInterface
+     * @since 4.7.0
+     */
+    public function eventingFunctions(): ScopeEventingFunctionManagerInterface
+    {
+        return new ScopeEventingFunctionManager($this->core, $this->bucketName, $this->name, $this->observability);
     }
 }

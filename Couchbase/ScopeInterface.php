@@ -20,6 +20,7 @@ declare(strict_types=1);
 
 namespace Couchbase;
 
+use Couchbase\Management\ScopeEventingFunctionManagerInterface;
 use Couchbase\Management\ScopeSearchIndexManagerInterface;
 
 /**
@@ -38,4 +39,6 @@ interface ScopeInterface
     public function analyticsQuery(string $statement, ?AnalyticsOptions $options = null): AnalyticsResult;
 
     public function searchIndexes(): ScopeSearchIndexManagerInterface;
+
+    public function eventingFunctions(): ScopeEventingFunctionManagerInterface;
 }

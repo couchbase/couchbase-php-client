@@ -6448,6 +6448,35 @@ connection_handle::analytics_get_all_links(zval* return_value, zval* spans, cons
 
 namespace
 {
+template<typename Request>
+auto
+cb_assign_eventing_scope(Request& request, const zval* options) -> core_error_info
+{
+  auto [bucket_err, bucket_name] = cb_get_string(options, "bucketName");
+  if (bucket_err.ec) {
+    return bucket_err;
+  }
+  auto [scope_err, scope_name] = cb_get_string(options, "scopeName");
+  if (scope_err.ec) {
+    return scope_err;
+  }
+  if (bucket_name.has_value() != scope_name.has_value()) {
+    return { errc::common::invalid_argument,
+             ERROR_LOCATION,
+             "both bucketName and scopeName must be provided together" };
+  }
+  if (bucket_name.has_value() && scope_name.has_value()) {
+    if (bucket_name->empty() || scope_name->empty()) {
+      return { errc::common::invalid_argument,
+               ERROR_LOCATION,
+               "bucketName and scopeName must be non-empty" };
+    }
+    request.bucket_name = std::move(*bucket_name);
+    request.scope_name = std::move(*scope_name);
+  }
+  return {};
+}
+
 template<typename Response>
 void
 enrich_eventing_error(core_error_info& err, const Response& resp)
@@ -6474,6 +6503,9 @@ connection_handle::eventing_upsert_function(zval* return_value,
   couchbase::core::operations::management::eventing_upsert_function_request request{};
   request.function = std::move(fn);
 
+  if (auto e = cb_assign_eventing_scope(request, options); e.ec) {
+    return e;
+  }
   if (auto e = cb_assign_timeout(request, options); e.ec) {
     return e;
   }
@@ -6498,6 +6530,9 @@ connection_handle::eventing_drop_function(zval* return_value,
   couchbase::core::operations::management::eventing_drop_function_request request{};
   request.name = cb_string_new(name);
 
+  if (auto e = cb_assign_eventing_scope(request, options); e.ec) {
+    return e;
+  }
   if (auto e = cb_assign_timeout(request, options); e.ec) {
     return e;
   }
@@ -6522,6 +6557,9 @@ connection_handle::eventing_deploy_function(zval* return_value,
   couchbase::core::operations::management::eventing_deploy_function_request request{};
   request.name = cb_string_new(name);
 
+  if (auto e = cb_assign_eventing_scope(request, options); e.ec) {
+    return e;
+  }
   if (auto e = cb_assign_timeout(request, options); e.ec) {
     return e;
   }
@@ -6546,6 +6584,9 @@ connection_handle::eventing_undeploy_function(zval* return_value,
   couchbase::core::operations::management::eventing_undeploy_function_request request{};
   request.name = cb_string_new(name);
 
+  if (auto e = cb_assign_eventing_scope(request, options); e.ec) {
+    return e;
+  }
   if (auto e = cb_assign_timeout(request, options); e.ec) {
     return e;
   }
@@ -6570,6 +6611,9 @@ connection_handle::eventing_pause_function(zval* return_value,
   couchbase::core::operations::management::eventing_pause_function_request request{};
   request.name = cb_string_new(name);
 
+  if (auto e = cb_assign_eventing_scope(request, options); e.ec) {
+    return e;
+  }
   if (auto e = cb_assign_timeout(request, options); e.ec) {
     return e;
   }
@@ -6594,6 +6638,9 @@ connection_handle::eventing_resume_function(zval* return_value,
   couchbase::core::operations::management::eventing_resume_function_request request{};
   request.name = cb_string_new(name);
 
+  if (auto e = cb_assign_eventing_scope(request, options); e.ec) {
+    return e;
+  }
   if (auto e = cb_assign_timeout(request, options); e.ec) {
     return e;
   }
@@ -6618,6 +6665,9 @@ connection_handle::eventing_get_function(zval* return_value,
   couchbase::core::operations::management::eventing_get_function_request request{};
   request.name = cb_string_new(name);
 
+  if (auto e = cb_assign_eventing_scope(request, options); e.ec) {
+    return e;
+  }
   if (auto e = cb_assign_timeout(request, options); e.ec) {
     return e;
   }
@@ -6639,6 +6689,9 @@ connection_handle::eventing_get_all_functions(zval* return_value, zval* spans, c
 {
   couchbase::core::operations::management::eventing_get_all_functions_request request{};
 
+  if (auto e = cb_assign_eventing_scope(request, options); e.ec) {
+    return e;
+  }
   if (auto e = cb_assign_timeout(request, options); e.ec) {
     return e;
   }
@@ -6665,6 +6718,9 @@ connection_handle::eventing_get_status(zval* return_value, zval* spans, const zv
 {
   couchbase::core::operations::management::eventing_get_status_request request{};
 
+  if (auto e = cb_assign_eventing_scope(request, options); e.ec) {
+    return e;
+  }
   if (auto e = cb_assign_timeout(request, options); e.ec) {
     return e;
   }
