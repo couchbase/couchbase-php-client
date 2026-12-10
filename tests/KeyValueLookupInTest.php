@@ -18,9 +18,14 @@
 
 declare(strict_types=1);
 
+use Couchbase\Exception\PathInvalidException;
+use Couchbase\Exception\PathMismatchException;
 use Couchbase\Exception\PathNotFoundException;
+use Couchbase\Exception\PathTooBigException;
 use Couchbase\Exception\DocumentIrretrievableException;
 use Couchbase\Exception\DocumentNotFoundException;
+use Couchbase\LookupCountSpec;
+use Couchbase\LookupExistsSpec;
 use Couchbase\LookupGetFullSpec;
 use Couchbase\LookupGetSpec;
 use Couchbase\LookupInAllReplicasOptions;
@@ -83,8 +88,76 @@ class KeyValueLookupInTest extends Helpers\CouchbaseTestCase
         );
         $this->assertEquals(3.14, $res->content(0));
         $this->assertEquals(3.14, $res->contentByPath("foo.value"));
+        $this->assertFalse($res->exists(1));
+        $this->assertFalse($res->existsByPath("foo.bar"));
         $this->expectException(PathNotFoundException::class);
         $this->assertEquals(3.14, $res->content(1));
+    }
+
+    public function testSubdocumentLookupPropagatesPathMismatchAndInvalidErrors()
+    {
+        $id = $this->uniqueId("foo");
+        $collection = $this->defaultCollection();
+
+        $collection->upsert($id, ["scalar" => 42, "present" => "yes"]);
+
+        $res = $collection->lookupIn(
+            $id,
+            [
+                LookupCountSpec::build("scalar"),
+                LookupGetSpec::build("foo["),
+                LookupExistsSpec::build("foo["),
+                LookupExistsSpec::build("missing"),
+                LookupExistsSpec::build("present"),
+            ]
+        );
+
+        $cases = [
+            [fn() => $res->content(0), PathMismatchException::class],
+            [fn() => $res->contentByPath("scalar"), PathMismatchException::class],
+            [fn() => $res->content(1), PathInvalidException::class],
+            [fn() => $res->content(2), PathInvalidException::class],
+            [fn() => $res->exists(2), PathInvalidException::class],
+            [fn() => $res->existsByPath("foo["), PathInvalidException::class],
+        ];
+        foreach ($cases as [$call, $expected]) {
+            try {
+                $call();
+                $this->fail("Expected $expected");
+            } catch (Throwable $e) {
+                $this->assertInstanceOf($expected, $e);
+            }
+        }
+
+        $this->assertFalse($res->exists(3));
+        $this->assertFalse($res->existsByPath("missing"));
+        $this->assertFalse($res->content(3));
+        $this->assertFalse($res->contentByPath("missing"));
+        $this->assertTrue($res->exists(4));
+        $this->assertTrue($res->existsByPath("present"));
+        $this->assertTrue($res->content(4));
+        $this->assertTrue($res->contentByPath("present"));
+    }
+
+    public function testSubdocumentLookupPropagatesPathTooBigError()
+    {
+        $this->skipIfCaves();
+
+        $id = $this->uniqueId("foo");
+        $collection = $this->defaultCollection();
+
+        $collection->upsert($id, ["foo" => "bar"]);
+
+        $tooDeepPath = "a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.q.r.s.t.u.v.w.x.y.z.0.1.2.3.4.5.6.7.8.9";
+        $res = $collection->lookupIn(
+            $id,
+            [
+                LookupGetSpec::build($tooDeepPath),
+            ]
+        );
+
+        $this->expectException(PathTooBigException::class);
+        $res->content(0);
     }
 
     public function testLookupInAllReplicasThrowsDocumentNotFoundExceptionForMissingId()

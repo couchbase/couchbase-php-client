@@ -614,6 +614,16 @@ cb_create_lookup_in_result(zval* return_value, const Response& resp, const zend_
       add_assoc_stringl(
         &entry, "value", reinterpret_cast<const char*>(field.value.data()), field.value.size());
     }
+    if (field.ec) {
+      zval error;
+      create_exception(&error,
+                       core_error_info{
+                         field.ec,
+                         ERROR_LOCATION,
+                         fmt::format("error getting result for path \"{}\"", field.path),
+                       });
+      add_assoc_zval(&entry, "error", &error);
+    }
     add_index_zval(&fields, field.original_index, &entry);
   }
   add_assoc_zval(return_value, "fields", &fields);
