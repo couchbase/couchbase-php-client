@@ -1,6 +1,7 @@
 package executor
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/couchbaselabs/transactions-fit-performer/connections"
 	"github.com/couchbaselabs/transactions-fit-performer/counter"
+	"github.com/couchbaselabs/transactions-fit-performer/observability"
 	"github.com/couchbaselabs/transactions-fit-performer/phpbackend"
 	"github.com/couchbaselabs/transactions-fit-performer/sender"
 	fitStreams "github.com/couchbaselabs/transactions-fit-performer/streams"
@@ -34,11 +36,13 @@ type Executor struct {
 	phpClient   *phpbackend.Client
 	connection  phpbackend.ConnectionParams
 	chats       *connections.ChatStore
+	obs         *observability.Provider
+	spans       *observability.SpanRegistry
 }
 
 func NewExecutor(counters *counter.Counters, runID string, streamOwner *fitStreams.StreamOwner,
 	logger *logrus.Logger, phpClient *phpbackend.Client, connection phpbackend.ConnectionParams,
-	chats *connections.ChatStore) *Executor {
+	chats *connections.ChatStore, obs *observability.Provider, spans *observability.SpanRegistry) *Executor {
 	return &Executor{
 		counters:    counters,
 		runID:       runID,
@@ -47,6 +51,8 @@ func NewExecutor(counters *counter.Counters, runID string, streamOwner *fitStrea
 		phpClient:   phpClient,
 		connection:  connection,
 		chats:       chats,
+		obs:         obs,
+		spans:       spans,
 	}
 }
 
@@ -549,6 +555,16 @@ func (e *Executor) send(req phpbackend.ExecuteRequest, docLoc *shared.DocLocatio
 
 	req.Connection = e.connection
 
+	parentSpanID := req.ParentSpanId
+	if parentSpanID == nil && req.Options != nil {
+		parentSpanID = req.Options.ParentSpanId
+	}
+	parentCtx, err := e.resolveParentSpan(&req, parentSpanID)
+	if err != nil {
+		e.sendSDKError(err, sender)
+		return nil, nil
+	}
+
 	// Taken before the call: the protocol wants initiation time, even for a timeout.
 	result := &run.Result{Initiated: timestamppb.Now()}
 
@@ -557,6 +573,7 @@ func (e *Executor) send(req phpbackend.ExecuteRequest, docLoc *shared.DocLocatio
 		e.sendSDKError(err, sender)
 		return nil, nil
 	}
+	e.replayObservability(parentCtx, resp)
 	if !resp.OK {
 		e.sendPHPException(resp, result, sender)
 		return nil, nil
@@ -564,6 +581,33 @@ func (e *Executor) send(req phpbackend.ExecuteRequest, docLoc *shared.DocLocatio
 
 	result.ElapsedNanos = resp.ElapsedNanos
 	return resp, result
+}
+
+func (e *Executor) resolveParentSpan(req *phpbackend.ExecuteRequest, parentSpanID *string) (context.Context, error) {
+	if parentSpanID == nil {
+		return context.Background(), nil
+	}
+	if e.spans == nil {
+		return nil, errors.New("parent_span_id was set but span registry is unavailable")
+	}
+	parentCtx, err := e.spans.Context(*parentSpanID)
+	if err != nil {
+		return nil, err
+	}
+	req.HasParentSpan = true
+	return parentCtx, nil
+}
+
+func (e *Executor) replayObservability(parentCtx context.Context, resp *phpbackend.ExecuteResponse) {
+	if e.obs == nil || resp == nil {
+		return
+	}
+	if len(resp.Spans) > 0 {
+		e.obs.ReplaySpans(parentCtx, resp.Spans)
+	}
+	if len(resp.Metrics) > 0 {
+		e.obs.ReplayMetrics(context.Background(), resp.Metrics)
+	}
 }
 
 func (e *Executor) makeSuccessResult() *run.Result_Sdk {

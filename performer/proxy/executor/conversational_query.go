@@ -45,11 +45,9 @@ func (e *Executor) performConversationalOneShot(cmd *conversationalquery.Query, 
 		Prompt:    &prompt,
 		Keyspaces: conversationalKeyspaces(cmd.Keyspaces),
 	}
+	var parentSpanID *string
 	if opts := cmd.Options; opts != nil {
-		if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-			e.sendSDKError(err, sender)
-			return false
-		}
+		parentSpanID = opts.ParentSpanId
 		if opts.Model != nil {
 			cqReq.Model = conversationalModelOptions(opts.Model)
 		}
@@ -94,6 +92,7 @@ func (e *Executor) performConversationalOneShot(cmd *conversationalquery.Query, 
 		Op:             "conversational_query",
 		ContentAs:      contentAsToString(cmd.ContentAs),
 		Conversational: cqReq,
+		ParentSpanId:   parentSpanID,
 	}, nil, conversationalQueryResult, returnResult, sender)
 }
 
@@ -103,11 +102,9 @@ func (e *Executor) performConversationalBeginChat(cmd *conversationalquery.Begin
 	cqReq := &phpbackend.ConversationalRequest{
 		Keyspaces: conversationalKeyspaces(cmd.Keyspaces),
 	}
+	var parentSpanID *string
 	if opts := cmd.Options; opts != nil {
-		if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-			e.sendSDKError(err, sender)
-			return false
-		}
+		parentSpanID = opts.ParentSpanId
 		if opts.Model != nil {
 			cqReq.Model = conversationalModelOptions(opts.Model)
 		}
@@ -127,6 +124,7 @@ func (e *Executor) performConversationalBeginChat(cmd *conversationalquery.Begin
 	resp, result := e.send(phpbackend.ExecuteRequest{
 		Op:             "conversational_query_begin_chat",
 		Conversational: cqReq,
+		ParentSpanId:   parentSpanID,
 	}, nil, sender)
 	if resp == nil {
 		return false
@@ -214,11 +212,9 @@ func (e *Executor) performConversationalChatCommand(cmd *conversationalquery.Cha
 			Prompt:    &prompt,
 			ChatState: wireState,
 		}
+		var parentSpanID *string
 		if opts := op.Ask.Options; opts != nil {
-			if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-				e.sendSDKError(err, sender)
-				return false
-			}
+			parentSpanID = opts.ParentSpanId
 			cqReq.Hint = opts.Hint
 			cqReq.Execute = opts.Execute
 			if opts.Output != nil {
@@ -250,52 +246,50 @@ func (e *Executor) performConversationalChatCommand(cmd *conversationalquery.Cha
 			Op:             "conversational_query_chat_ask",
 			ContentAs:      contentAsToString(op.Ask.ContentAs),
 			Conversational: cqReq,
+			ParentSpanId:   parentSpanID,
 		}
 		shaper = conversationalQueryResult
 
 	case *conversationalquery.ChatCommand_Pause:
 		cqReq := &phpbackend.ConversationalRequest{ChatState: wireState}
+		var parentSpanID *string
 		if opts := op.Pause.Options; opts != nil {
-			if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-				e.sendSDKError(err, sender)
-				return false
-			}
+			parentSpanID = opts.ParentSpanId
 			cqReq.Summarize = opts.Summarize
 			cqReq.TimeoutMillis = opts.TimeoutMillis
 		}
 		req = phpbackend.ExecuteRequest{
 			Op:             "conversational_query_chat_pause",
 			Conversational: cqReq,
+			ParentSpanId:   parentSpanID,
 		}
 		shaper = conversationalMetaDataResult
 
 	case *conversationalquery.ChatCommand_Resume:
 		cqReq := &phpbackend.ConversationalRequest{ChatState: wireState}
+		var parentSpanID *string
 		if opts := op.Resume.Options; opts != nil {
-			if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-				e.sendSDKError(err, sender)
-				return false
-			}
+			parentSpanID = opts.ParentSpanId
 			cqReq.TimeoutMillis = opts.TimeoutMillis
 		}
 		req = phpbackend.ExecuteRequest{
 			Op:             "conversational_query_chat_resume",
 			Conversational: cqReq,
+			ParentSpanId:   parentSpanID,
 		}
 		shaper = conversationalMetaDataResult
 
 	case *conversationalquery.ChatCommand_End:
 		cqReq := &phpbackend.ConversationalRequest{ChatState: wireState}
+		var parentSpanID *string
 		if opts := op.End.Options; opts != nil {
-			if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-				e.sendSDKError(err, sender)
-				return false
-			}
+			parentSpanID = opts.ParentSpanId
 			cqReq.TimeoutMillis = opts.TimeoutMillis
 		}
 		req = phpbackend.ExecuteRequest{
 			Op:             "conversational_query_chat_end",
 			Conversational: cqReq,
+			ParentSpanId:   parentSpanID,
 		}
 		shaper = conversationalMetaDataResult
 
@@ -312,6 +306,11 @@ func (e *Executor) performConversationalChatCommand(cmd *conversationalquery.Cha
 	}
 
 	req.Connection = e.connection
+	parentCtx, err := e.resolveParentSpan(&req, req.ParentSpanId)
+	if err != nil {
+		e.sendSDKError(err, sender)
+		return false
+	}
 	result := &run.Result{Initiated: timestamppb.Now()}
 
 	resp, err := e.phpClient.Execute(req)
@@ -319,6 +318,8 @@ func (e *Executor) performConversationalChatCommand(cmd *conversationalquery.Cha
 		e.sendSDKError(err, sender)
 		return false
 	}
+
+	e.replayObservability(parentCtx, resp)
 
 	// Persist handle updates even on failure (for example, resume timeout or pause failure).
 	if resp.Conversational != nil {

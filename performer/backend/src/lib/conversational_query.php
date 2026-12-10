@@ -20,6 +20,7 @@ use Couchbase\ConversationalResumeOptions;
 use Couchbase\ConversationalTokenUsage;
 use Couchbase\Exception\InvalidArgumentException;
 use Couchbase\QueryScanConsistency;
+use Couchbase\RequestSpan;
 
 function isConversationalOp(string $op): bool
 {
@@ -30,7 +31,8 @@ function performConversationalOperation(
     ClusterInterface $cluster,
     array $body,
     int &$elapsedNanos,
-    ?string &$updatedHandleJson
+    ?string &$updatedHandleJson,
+    ?RequestSpan $parentSpan = null
 ): array {
     $cqReq = $body['conversational'] ?? [];
     $cq = $cluster->conversationalQuery();
@@ -39,7 +41,7 @@ function performConversationalOperation(
     switch ($body['op']) {
         case 'conversational_query':
             $keyspaces = buildConversationalKeyspaces($cqReq['keyspaces'] ?? []);
-            $options = buildConversationalQueryOptions($cqReq);
+            $options = buildConversationalQueryOptions($cqReq, $parentSpan);
             $prompt = (string) ($cqReq['prompt'] ?? '');
             $result = timed(fn() => $cq->query($prompt, $keyspaces, $options), $elapsedNanos);
             return [
@@ -50,7 +52,7 @@ function performConversationalOperation(
 
         case 'conversational_query_begin_chat':
             $keyspaces = buildConversationalKeyspaces($cqReq['keyspaces'] ?? []);
-            $options = buildConversationalBeginChatOptions($cqReq);
+            $options = buildConversationalBeginChatOptions($cqReq, $parentSpan);
             $chat = timed(fn() => $cq->beginChat($keyspaces, $options), $elapsedNanos);
             return [
                 'conversational' => [
@@ -85,7 +87,7 @@ function performConversationalOperation(
 
         case 'conversational_query_chat_ask':
             $chatState = $cqReq['chatState'] ?? [];
-            $options = buildConversationalAskOptions($cqReq);
+            $options = buildConversationalAskOptions($cqReq, $parentSpan);
             $prompt = (string) ($cqReq['prompt'] ?? '');
             $chat = null;
             try {
@@ -107,7 +109,7 @@ function performConversationalOperation(
 
         case 'conversational_query_chat_pause':
             $chatState = $cqReq['chatState'] ?? [];
-            $options = buildConversationalPauseOptions($cqReq);
+            $options = buildConversationalPauseOptions($cqReq, $parentSpan);
             $chat = null;
             try {
                 $meta = timed(function () use ($cq, $chatState, $options, &$chat) {
@@ -128,7 +130,7 @@ function performConversationalOperation(
 
         case 'conversational_query_chat_resume':
             $chatState = $cqReq['chatState'] ?? [];
-            $options = buildConversationalResumeOptions($cqReq);
+            $options = buildConversationalResumeOptions($cqReq, $parentSpan);
             $chat = null;
             try {
                 $meta = timed(function () use ($cq, $chatState, $options, &$chat) {
@@ -149,7 +151,7 @@ function performConversationalOperation(
 
         case 'conversational_query_chat_end':
             $chatState = $cqReq['chatState'] ?? [];
-            $options = buildConversationalEndOptions($cqReq);
+            $options = buildConversationalEndOptions($cqReq, $parentSpan);
             $chat = null;
             try {
                 $meta = timed(function () use ($cq, $chatState, $options, &$chat) {
@@ -254,7 +256,7 @@ function buildConversationalModelCredential(array $c): ConversationalModelCreden
     };
 }
 
-function buildConversationalQueryOptions(array $req): ConversationalQueryOptions
+function buildConversationalQueryOptions(array $req, ?RequestSpan $parentSpan = null): ConversationalQueryOptions
 {
     $options = ConversationalQueryOptions::build();
     $options->transcoder(objectModeJsonTranscoder());
@@ -268,14 +270,20 @@ function buildConversationalQueryOptions(array $req): ConversationalQueryOptions
     if (isset($req['useKnowledge'])) {
         $options->useKnowledge((bool) $req['useKnowledge']);
     }
+    if ($parentSpan !== null) {
+        $options->parentSpan($parentSpan);
+    }
     applyCommonConversationalQueryOptions($options, $req);
     return $options;
 }
 
-function buildConversationalAskOptions(array $req): ConversationalAskOptions
+function buildConversationalAskOptions(array $req, ?RequestSpan $parentSpan = null): ConversationalAskOptions
 {
     $options = ConversationalAskOptions::build();
     $options->transcoder(objectModeJsonTranscoder());
+    if ($parentSpan !== null) {
+        $options->parentSpan($parentSpan);
+    }
     applyCommonConversationalQueryOptions($options, $req);
     return $options;
 }
@@ -324,8 +332,10 @@ function applyCommonConversationalQueryOptions(
     }
 }
 
-function buildConversationalBeginChatOptions(array $req): ?ConversationalBeginChatOptions
-{
+function buildConversationalBeginChatOptions(
+    array $req,
+    ?RequestSpan $parentSpan = null
+): ?ConversationalBeginChatOptions {
     $options = ConversationalBeginChatOptions::build();
     $hasAny = false;
     if (isset($req['model'])) {
@@ -348,6 +358,10 @@ function buildConversationalBeginChatOptions(array $req): ?ConversationalBeginCh
         $options->timeout((int) $req['timeoutMillis']);
         $hasAny = true;
     }
+    if ($parentSpan !== null) {
+        $options->parentSpan($parentSpan);
+        $hasAny = true;
+    }
     return $hasAny ? $options : null;
 }
 
@@ -366,8 +380,10 @@ function buildConversationalAttachChatOptions(array $req): ?ConversationalAttach
     return $hasAny ? $options : null;
 }
 
-function buildConversationalPauseOptions(array $req): ?ConversationalPauseOptions
-{
+function buildConversationalPauseOptions(
+    array $req,
+    ?RequestSpan $parentSpan = null
+): ?ConversationalPauseOptions {
     $options = ConversationalPauseOptions::build();
     $hasAny = false;
     if (isset($req['summarize'])) {
@@ -378,23 +394,45 @@ function buildConversationalPauseOptions(array $req): ?ConversationalPauseOption
         $options->timeout((int) $req['timeoutMillis']);
         $hasAny = true;
     }
+    if ($parentSpan !== null) {
+        $options->parentSpan($parentSpan);
+        $hasAny = true;
+    }
     return $hasAny ? $options : null;
 }
 
-function buildConversationalResumeOptions(array $req): ?ConversationalResumeOptions
-{
-    if (!isset($req['timeoutMillis'])) {
+function buildConversationalResumeOptions(
+    array $req,
+    ?RequestSpan $parentSpan = null
+): ?ConversationalResumeOptions {
+    if (!isset($req['timeoutMillis']) && $parentSpan === null) {
         return null;
     }
-    return ConversationalResumeOptions::build()->timeout((int) $req['timeoutMillis']);
+    $options = ConversationalResumeOptions::build();
+    if (isset($req['timeoutMillis'])) {
+        $options->timeout((int) $req['timeoutMillis']);
+    }
+    if ($parentSpan !== null) {
+        $options->parentSpan($parentSpan);
+    }
+    return $options;
 }
 
-function buildConversationalEndOptions(array $req): ?ConversationalEndOptions
-{
-    if (!isset($req['timeoutMillis'])) {
+function buildConversationalEndOptions(
+    array $req,
+    ?RequestSpan $parentSpan = null
+): ?ConversationalEndOptions {
+    if (!isset($req['timeoutMillis']) && $parentSpan === null) {
         return null;
     }
-    return ConversationalEndOptions::build()->timeout((int) $req['timeoutMillis']);
+    $options = ConversationalEndOptions::build();
+    if (isset($req['timeoutMillis'])) {
+        $options->timeout((int) $req['timeoutMillis']);
+    }
+    if ($parentSpan !== null) {
+        $options->parentSpan($parentSpan);
+    }
+    return $options;
 }
 
 function conversationalScanConsistency(string $consistency): string

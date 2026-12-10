@@ -46,13 +46,11 @@ func lookupInOptions(opts *lookupin.LookupInOptions) (*phpbackend.Options, error
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
 	return &phpbackend.Options{
 		TimeoutMillis: timeoutFromUint32(opts.TimeoutMillis),
 		AccessDeleted: opts.AccessDeleted,
+		ParentSpanId:  opts.ParentSpanId,
 	}, nil
 }
 
@@ -60,11 +58,8 @@ func lookupInAllReplicasOptions(opts *lookupin.LookupInAllReplicasOptions) (*php
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
-	out := &phpbackend.Options{TimeoutMillis: timeoutFromUint32(opts.TimeoutMillis)}
+	out := &phpbackend.Options{TimeoutMillis: timeoutFromUint32(opts.TimeoutMillis), ParentSpanId: opts.ParentSpanId}
 	setReadPreference(out, opts.ReadPreference)
 	return out, nil
 }
@@ -73,11 +68,8 @@ func lookupInAnyReplicaOptions(opts *lookupin.LookupInAnyReplicaOptions) (*phpba
 	if opts == nil {
 		return nil, nil
 	}
-	if err := rejectParentSpan(opts.ParentSpanId); err != nil {
-		return nil, err
-	}
 
-	out := &phpbackend.Options{TimeoutMillis: timeoutFromUint32(opts.TimeoutMillis)}
+	out := &phpbackend.Options{TimeoutMillis: timeoutFromUint32(opts.TimeoutMillis), ParentSpanId: opts.ParentSpanId}
 	setReadPreference(out, opts.ReadPreference)
 	return out, nil
 }

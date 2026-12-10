@@ -10,6 +10,30 @@ type ConnectionParams struct {
 	Auth Authenticator `json:"auth"`
 
 	Config *ClusterConfig `json:"clusterConfig,omitempty"`
+
+	Observability *ObservabilityParams `json:"observability,omitempty"`
+}
+
+type ObservabilityParams struct {
+	RecordSpans   bool `json:"recordSpans,omitempty"`
+	RecordMetrics bool `json:"recordMetrics,omitempty"`
+	UseNoopTracer bool `json:"useNoopTracer,omitempty"`
+}
+
+type RecordedSpan struct {
+	Id                  int                    `json:"id"`
+	ParentId            *int                   `json:"parentId,omitempty"`
+	Name                string                 `json:"name"`
+	StartTimestampNanos int64                  `json:"startTimestampNanos"`
+	EndTimestampNanos   *int64                 `json:"endTimestampNanos,omitempty"`
+	Tags                map[string]interface{} `json:"tags,omitempty"`
+	Status              string                 `json:"status,omitempty"`
+}
+
+type RecordedMetric struct {
+	Name  string            `json:"name"`
+	Tags  map[string]string `json:"tags,omitempty"`
+	Value int64             `json:"value"`
 }
 
 type Authenticator struct {
@@ -142,6 +166,8 @@ type Options struct {
 
 	DesiredState *string  `json:"desiredState,omitempty"`
 	ServiceTypes []string `json:"serviceTypes,omitempty"`
+
+	ParentSpanId *string `json:"-"`
 }
 
 // ScanType lifts the protocol's RangeScan.doc_id_prefix out into its own Prefix case.
@@ -271,6 +297,9 @@ type ExecuteRequest struct {
 	ScanType *ScanType `json:"scanType,omitempty"`
 
 	Conversational *ConversationalRequest `json:"conversational,omitempty"`
+
+	HasParentSpan bool    `json:"hasParentSpan,omitempty"`
+	ParentSpanId  *string `json:"-"`
 }
 
 type ConversationalKeyspace struct {
@@ -430,6 +459,9 @@ type ExecuteResponse struct {
 	LookupReplicas []LookupReplicaResult `json:"lookupReplicas,omitempty"`
 
 	Conversational *ConversationalResponse `json:"conversational,omitempty"`
+
+	Spans   []RecordedSpan   `json:"spans,omitempty"`
+	Metrics []RecordedMetric `json:"metrics,omitempty"`
 
 	Exception *Exception `json:"exception,omitempty"`
 }

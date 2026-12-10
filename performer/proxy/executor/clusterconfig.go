@@ -66,11 +66,7 @@ func clusterConfig(cfg *shared.ClusterConfig) (*phpbackend.ClusterConfig, error)
 	}
 
 	// transactions_config is ignored, not rejected: the driver sets it on every connection regardless
-	// of capabilities. The other two are capability-gated, so receiving one is a driver/caps mismatch.
-	if cfg.ObservabilityConfig != nil {
-		return nil, errors.New("cluster_config.observability_config was set but the performer " +
-			"declares no OBSERVABILITY_1 capability (SpanCreate/SpanFinish are unimplemented)")
-	}
+	// of capabilities. observability_config is handled by Performer.ClusterConnectionCreate.
 	if cfg.CircuitBreakerConfig != nil {
 		return nil, errors.New("cluster_config.circuit_breaker_config was set but the PHP SDK " +
 			"exposes no circuit breaker options")
