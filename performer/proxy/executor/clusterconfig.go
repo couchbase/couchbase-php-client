@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
+
 	"github.com/couchbaselabs/transactions-fit-performer/phpbackend"
 	"github.com/couchbaselabs/transactions-fit-performer/protocol/shared"
 )
@@ -21,6 +23,7 @@ func ConnectionParams(req *shared.ClusterConnectionCreateRequest) (phpbackend.Co
 	}
 
 	return phpbackend.ConnectionParams{
+		ID:      uuid.NewString(),
 		Connstr: req.GetClusterHostname(),
 		Auth:    auth,
 		Config:  config,

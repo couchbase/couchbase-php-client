@@ -2,8 +2,9 @@
 package phpbackend
 
 // ConnectionParams is sent on every request so any PHP worker can serve it statelessly.
-// The PHP SDK keys its connection cache on connstr+auth only (PCBC-1056), so ids differing only in Config share a connection.
+// ID isolates sequential ClusterConnectionCreate calls on the same connstr.
 type ConnectionParams struct {
+	ID      string `json:"id,omitempty"`
 	Connstr string `json:"connstr"`
 
 	// cluster_username/cluster_password are folded into the "password" case.

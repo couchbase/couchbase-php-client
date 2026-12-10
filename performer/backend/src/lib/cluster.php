@@ -10,8 +10,8 @@ use Couchbase\ClusterOptions;
 use Couchbase\JwtAuthenticator;
 use Couchbase\PasswordAuthenticator;
 
-// Runs per request. The SDK's connection cache keys only on connstr, authenticator and tracing
-// flags (PCBC-1056), so connections differing only in cluster options share one.
+// Runs per request. Hashing the FIT connection id into userAgentExtra isolates
+// sequential connections to the same connstr in the persistent cache.
 
 function connectCluster(array $connection): Cluster
 {
@@ -22,6 +22,9 @@ function clusterOptions(array $connection): ClusterOptions
 {
     $options = new ClusterOptions();
     $options->authenticator(clusterAuthenticator($connection['auth']));
+    if (!empty($connection['id'])) {
+        $options->userAgentExtra('fit/' . substr(hash('sha256', (string) $connection['id']), 0, 16));
+    }
 
     $c = $connection['clusterConfig'] ?? [];
     if (!$c) {

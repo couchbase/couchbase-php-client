@@ -6,7 +6,7 @@
 #   PERFORMER_PORT          gRPC port the driver connects to (8060)
 #   BACKEND_PORT            PHP backend port (8000)
 #   PHP_CLI_SERVER_WORKERS  backend worker processes (64)
-#   PHP_MAX_PERSISTENT      sets couchbase.max_persistent; 0 for fault-injection proxy tests
+#   PHP_MAX_PERSISTENT      sets couchbase.max_persistent (4; 0 disables connection cache)
 #   PROXY_BIN               prebuilt proxy binary; otherwise built with go build
 set -euo pipefail
 
@@ -30,13 +30,9 @@ if [[ ! -f backend/src/vendor/autoload.php ]]; then
   exit 1
 fi
 
-# PHP_MAX_PERSISTENT=0: the connection cache keys only on connstr, so it would reuse a connection
-# whose sockets died with a previous fault-injection proxy.
-php_ini_args=()
-if [[ -n "${PHP_MAX_PERSISTENT:-}" ]]; then
-  php_ini_args+=(-d "couchbase.max_persistent=${PHP_MAX_PERSISTENT}")
-  echo "couchbase.max_persistent=${PHP_MAX_PERSISTENT} (connection caching altered; expect slower ops)"
-fi
+# Cap per-worker cache entries so sequential FIT connections LRU-evict idle handles.
+PHP_MAX_PERSISTENT="${PHP_MAX_PERSISTENT:-4}"
+php_ini_args=(-d "couchbase.max_persistent=${PHP_MAX_PERSISTENT}")
 
 backend_up() { (exec 3<>"/dev/tcp/127.0.0.1/${BACKEND_PORT}") 2>/dev/null; }
 
@@ -71,7 +67,7 @@ for _ in $(seq 50); do
   sleep 0.1
 done
 
-echo "PHP backend on http://127.0.0.1:${BACKEND_PORT} (pid ${backend_pid}, ${PHP_CLI_SERVER_WORKERS} workers)"
+echo "PHP backend on http://127.0.0.1:${BACKEND_PORT} (pid ${backend_pid}, ${PHP_CLI_SERVER_WORKERS} workers, max_persistent=${PHP_MAX_PERSISTENT})"
 
 if [[ -z "${PROXY_BIN:-}" ]]; then
   (cd proxy && go build -o ./php-performer .)
