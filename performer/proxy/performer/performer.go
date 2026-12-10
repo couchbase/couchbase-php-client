@@ -65,6 +65,7 @@ func (ts *Performer) PerformerCapsFetch(context.Context, *performer.PerformerCap
 		protoSDK.Caps_SDK_ZONE_AWARE_READ_FROM_REPLICA,
 		protoSDK.Caps_SDK_KV_RANGE_SCAN,
 		protoSDK.Caps_WAIT_UNTIL_READY,
+		protoSDK.Caps_SDK_CONVERSATIONAL_QUERY,
 	}
 
 	// Not CLUSTER_CONFIG_1: PHP ClusterOptions lacks transcoder and num_kv_connections.
@@ -225,6 +226,10 @@ func (p *Performer) Run(request *run.Request, server protocol.PerformerService_R
 	if err != nil {
 		return status.Errorf(codes.InvalidArgument, "connection not known for %s", workloads.Workloads.ClusterConnectionId)
 	}
+	chatStore, err := p.connections.ChatStore(workloads.Workloads.ClusterConnectionId)
+	if err != nil {
+		return status.Errorf(codes.InvalidArgument, "connection not known for %s", workloads.Workloads.ClusterConnectionId)
+	}
 
 	var batchSize int32
 	if request.Config != nil && request.Config.StreamingConfig != nil {
@@ -244,7 +249,7 @@ func (p *Performer) Run(request *run.Request, server protocol.PerformerService_R
 
 	runID := uuid.NewString()
 
-	exec := executor.NewExecutor(p.counters, runID, p.streams, p.logger, p.phpClient, connParams)
+	exec := executor.NewExecutor(p.counters, runID, p.streams, p.logger, p.phpClient, connParams, chatStore)
 
 	batchHandler := common.NewBatcher(server, p.logger, onError, batchSize)
 

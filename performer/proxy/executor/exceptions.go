@@ -28,6 +28,7 @@ var couchbaseExceptionTypes = map[string]shared.CouchbaseExceptionType{
 	"IndexExistsException":           shared.CouchbaseExceptionType_SDK_INDEX_EXISTS_EXCEPTION,
 	"EncodingFailureException":       shared.CouchbaseExceptionType_SDK_ENCODING_FAILURE_EXCEPTION,
 	"DecodingFailureException":       shared.CouchbaseExceptionType_SDK_DECODING_FAILURE_EXCEPTION,
+	"RateLimitedException":           shared.CouchbaseExceptionType_SDK_RATE_LIMITED_EXCEPTION,
 
 	// Key-value
 	"DocumentNotFoundException":                  shared.CouchbaseExceptionType_SDK_DOCUMENT_NOT_FOUND_EXCEPTION,
@@ -59,9 +60,10 @@ var couchbaseExceptionTypes = map[string]shared.CouchbaseExceptionType{
 	"XattrCannotModifyVirtualAttributeException": shared.CouchbaseExceptionType_SDK_XATTR_CANNOT_MODIFY_VIRTUAL_ATTRIBUTE_EXCEPTION,
 
 	// Query
-	"PlanningFailureException":          shared.CouchbaseExceptionType_SDK_PLANNING_FAILURE_EXCEPTION,
-	"IndexFailureException":             shared.CouchbaseExceptionType_SDK_INDEX_FAILURE_EXCEPTION,
-	"PreparedStatementFailureException": shared.CouchbaseExceptionType_SDK_PREPARED_STATEMENT_FAILURE_EXCEPTION,
+	"PlanningFailureException":                        shared.CouchbaseExceptionType_SDK_PLANNING_FAILURE_EXCEPTION,
+	"IndexFailureException":                           shared.CouchbaseExceptionType_SDK_INDEX_FAILURE_EXCEPTION,
+	"PreparedStatementFailureException":               shared.CouchbaseExceptionType_SDK_PREPARED_STATEMENT_FAILURE_EXCEPTION,
+	"ConversationalChatCurrentlyUnavailableException": shared.CouchbaseExceptionType_SDK_CHAT_CURRENTLY_UNAVAILABLE_EXCEPTION,
 
 	// Analytics
 	"CompilationFailureException": shared.CouchbaseExceptionType_SDK_COMPILATION_FAILURE_EXCEPTION,
