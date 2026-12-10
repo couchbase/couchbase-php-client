@@ -31,6 +31,7 @@ use Couchbase\Exception\FeatureNotAvailableException;
 use Couchbase\Exception\InvalidArgumentException;
 use Couchbase\Exception\UnsupportedOperationException;
 use Couchbase\Management\AnalyticsIndexManagerInterface;
+use Couchbase\Management\EventingFunctionManagerInterface;
 use Couchbase\Management\UserManagerInterface;
 use Couchbase\Protostellar\Internal\Analytics\AnalyticsResponseConverter;
 use Couchbase\Protostellar\Internal\Client;
@@ -170,5 +171,10 @@ class Cluster implements ClusterInterface
     public function analyticsIndexes(): AnalyticsIndexManagerInterface
     {
         throw new UnsupportedOperationException("Analytics index management is not supported with the couchbase2 scheme yet");
+    }
+
+    public function eventingFunctions(): EventingFunctionManagerInterface
+    {
+        throw new UnsupportedOperationException("Eventing function management is not supported with the couchbase2 scheme yet");
     }
 }
