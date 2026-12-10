@@ -216,14 +216,13 @@ function applyCounterOptions(IncrementOptions|DecrementOptions $options, array $
 
 function lookupInOptions(array $o): LookupInOptions
 {
-    if (isset($o['accessDeleted'])) {
-        throw new \RuntimeException('accessDeleted is not exposed by the PHP SDK LookupInOptions');
-    }
-
     $options = new LookupInOptions();
     $options->transcoder(readTranscoder($o));
     if (isset($o['timeoutMillis'])) {
         $options->timeout($o['timeoutMillis']);
+    }
+    if (isset($o['accessDeleted'])) {
+        $options->accessDeleted($o['accessDeleted']);
     }
 
     return $options;
@@ -263,9 +262,6 @@ function mutateInOptions(array $o): ?MutateInOptions
         return null;
     }
 
-    if (isset($o['accessDeleted'])) {
-        throw new \RuntimeException('accessDeleted is not exposed by the PHP SDK MutateInOptions');
-    }
     if (isset($o['createAsDeleted'])) {
         throw new \RuntimeException('createAsDeleted is not exposed by the PHP SDK MutateInOptions');
     }
@@ -273,6 +269,9 @@ function mutateInOptions(array $o): ?MutateInOptions
     $options = new MutateInOptions();
     if (isset($o['timeoutMillis'])) {
         $options->timeout($o['timeoutMillis']);
+    }
+    if (isset($o['accessDeleted'])) {
+        $options->accessDeleted($o['accessDeleted']);
     }
     if (isset($o['expiry'])) {
         $options->expiry(expiry($o['expiry']));

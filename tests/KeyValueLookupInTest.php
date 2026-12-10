@@ -28,6 +28,7 @@ use Couchbase\LookupCountSpec;
 use Couchbase\LookupExistsSpec;
 use Couchbase\LookupGetFullSpec;
 use Couchbase\LookupGetSpec;
+use Couchbase\LookupInMacro;
 use Couchbase\LookupInAllReplicasOptions;
 use Couchbase\LookupInOptions;
 use Couchbase\ReadPreference;
@@ -158,6 +159,39 @@ class KeyValueLookupInTest extends Helpers\CouchbaseTestCase
 
         $this->expectException(PathTooBigException::class);
         $res->content(0);
+    }
+
+    public function testSubdocumentLookupAccessDeleted()
+    {
+        $this->assertNull(LookupInOptions::export(LookupInOptions::build())['accessDeleted']);
+        $this->assertTrue(LookupInOptions::export(LookupInOptions::build()->accessDeleted(true))['accessDeleted']);
+        $this->assertFalse(LookupInOptions::export(LookupInOptions::build()->accessDeleted(false))['accessDeleted']);
+
+        $id = $this->uniqueId("access-deleted");
+        $collection = $this->defaultCollection();
+
+        $collection->upsert($id, ["foo" => "bar"]);
+        $collection->remove($id);
+
+        try {
+            $collection->lookupIn($id, [LookupGetSpec::build(LookupInMacro::DOCUMENT, true)]);
+            $this->fail("Expected DocumentNotFoundException without accessDeleted");
+        } catch (Throwable $e) {
+            $this->assertInstanceOf(DocumentNotFoundException::class, $e);
+        }
+
+        $res = $collection->lookupIn(
+            $id,
+            [
+                LookupExistsSpec::build(LookupInMacro::DOCUMENT, true),
+                LookupGetSpec::build(LookupInMacro::DOCUMENT, true),
+                LookupCountSpec::build(LookupInMacro::DOCUMENT, true),
+            ],
+            LookupInOptions::build()->accessDeleted(true)
+        );
+        $this->assertTrue($res->exists(0));
+        $this->assertIsArray($res->content(1));
+        $this->assertGreaterThan(0, $res->content(2));
     }
 
     public function testLookupInAllReplicasThrowsDocumentNotFoundExceptionForMissingId()

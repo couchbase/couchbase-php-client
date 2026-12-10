@@ -26,6 +26,7 @@ class LookupInOptions
     private ?int $timeoutMilliseconds = null;
     private ?string $retryStrategy = null;
     private ?bool $withExpiry = null;
+    private ?bool $accessDeleted = null;
     private ?RequestSpan $parentSpan = null;
 
     /**
@@ -93,6 +94,22 @@ class LookupInOptions
     public function withExpiry(bool $fetchExpiry): LookupInOptions
     {
         $this->withExpiry = $fetchExpiry;
+        return $this;
+    }
+
+    /**
+     * For internal use only: sets whether to allow accessing XATTRs of a deleted document.
+     *
+     * @internal
+     *
+     * @param bool $accessDeleted whether to access deleted documents
+     *
+     * @return LookupInOptions
+     * @since 4.7.0
+     */
+    public function accessDeleted(bool $accessDeleted): LookupInOptions
+    {
+        $this->accessDeleted = $accessDeleted;
         return $this;
     }
 
@@ -177,6 +194,7 @@ class LookupInOptions
         return [
             'timeoutMilliseconds' => $options->timeoutMilliseconds,
             'retryStrategy' => $options->retryStrategy,
+            'accessDeleted' => $options->accessDeleted,
         ];
     }
 }
