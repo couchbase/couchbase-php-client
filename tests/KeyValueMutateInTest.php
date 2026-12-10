@@ -22,10 +22,12 @@ use Couchbase\DurabilityLevel;
 use Couchbase\Exception\DocumentNotFoundException;
 use Couchbase\Exception\PathNotFoundException;
 use Couchbase\GetOptions;
+use Couchbase\LookupGetSpec;
 use Couchbase\MutateArrayAppendSpec;
 use Couchbase\MutateArrayInsertSpec;
 use Couchbase\MutateArrayPrependSpec;
 use Couchbase\MutateInOptions;
+use Couchbase\MutateInsertSpec;
 use Couchbase\MutateUpsertSpec;
 use Couchbase\StoreSemantics;
 use Couchbase\UpsertOptions;
@@ -169,5 +171,53 @@ class KeyValueMutateInTest extends Helpers\CouchbaseTestCase
             $opts
         );
         $this->assertNotNull($res->cas());
+    }
+
+    public function testSubdocumentMutateExpandsMacros()
+    {
+        $id = $this->uniqueId("mutatein-macros");
+        $collection = $this->defaultCollection();
+        $collection->upsert($id, ["answer" => 42]);
+
+        $collection->mutateIn(
+            $id,
+            [
+                MutateInsertSpec::build("x.cas", '${Mutation.CAS}', true, true, true),
+                MutateUpsertSpec::build("x.upserted_cas", '${Mutation.CAS}', true, true, true),
+                MutateUpsertSpec::build("x.literal", '${Mutation.CAS}', true, true, false),
+            ]
+        );
+
+        $lookup = $collection->lookupIn(
+            $id,
+            [
+                LookupGetSpec::build("x.cas", true),
+                LookupGetSpec::build("x.upserted_cas", true),
+                LookupGetSpec::build("x.literal", true),
+            ]
+        );
+
+        $this->assertNotEquals('${Mutation.CAS}', $lookup->content(0));
+        $this->assertNotEquals('${Mutation.CAS}', $lookup->content(1));
+        $this->assertEquals('${Mutation.CAS}', $lookup->content(2));
+
+        if (!$this->env()->useCaves()) {
+            $collection->mutateIn(
+                $id,
+                [
+                    MutateInsertSpec::build("x.seqno", '${Mutation.seqno}', true, true, true),
+                    MutateInsertSpec::build("x.crc32", '${Mutation.value_crc32c}', true, true, true),
+                ]
+            );
+            $extra = $collection->lookupIn(
+                $id,
+                [
+                    LookupGetSpec::build("x.seqno", true),
+                    LookupGetSpec::build("x.crc32", true),
+                ]
+            );
+            $this->assertNotEquals('${Mutation.seqno}', $extra->content(0));
+            $this->assertNotEquals('${Mutation.value_crc32c}', $extra->content(1));
+        }
     }
 }

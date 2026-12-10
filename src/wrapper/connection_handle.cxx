@@ -2138,22 +2138,24 @@ connection_handle::document_mutate_in(zval* return_value,
         switch (operation) {
           case core::protocol::subdoc_opcode::set_doc:
           case core::protocol::subdoc_opcode::dict_upsert:
-            cxx_specs.push_back(mutate_in_specs::upsert_raw(path, value.value())
+            cxx_specs.push_back(mutate_in_specs::upsert_raw(path, value.value(), expand_macros)
                                   .xattr(xattr)
                                   .create_path(create_path));
             break;
           case core::protocol::subdoc_opcode::dict_add:
-            cxx_specs.push_back(mutate_in_specs::insert_raw(path, value.value())
+            cxx_specs.push_back(mutate_in_specs::insert_raw(path, value.value(), expand_macros)
                                   .xattr(xattr)
                                   .create_path(create_path));
             break;
           case core::protocol::subdoc_opcode::replace:
-            cxx_specs.push_back(mutate_in_specs::replace_raw(path, value.value()).xattr(xattr));
+            cxx_specs.push_back(
+              mutate_in_specs::replace_raw(path, value.value(), expand_macros).xattr(xattr));
             break;
           case core::protocol::subdoc_opcode::array_add_unique:
-            cxx_specs.push_back(mutate_in_specs::array_add_unique_raw(path, value.value())
-                                  .xattr(xattr)
-                                  .create_path(create_path));
+            cxx_specs.push_back(
+              mutate_in_specs::array_add_unique_raw(path, value.value(), expand_macros)
+                .xattr(xattr)
+                .create_path(create_path));
             break;
           case core::protocol::subdoc_opcode::array_push_last:
             cxx_specs.push_back(mutate_in_specs::array_append_raw(path, value.value())
