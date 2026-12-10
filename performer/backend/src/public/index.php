@@ -10,6 +10,7 @@ require_once __DIR__ . '/../lib/content.php';
 require_once __DIR__ . '/../lib/errors.php';
 require_once __DIR__ . '/../lib/subdoc.php';
 require_once __DIR__ . '/../lib/scan.php';
+require_once __DIR__ . '/../lib/eventing.php';
 
 use Couchbase\ClusterInterface;
 use Couchbase\CollectionInterface;
@@ -80,6 +81,8 @@ function handleExecute(array $body): array
     try {
         if ($body['op'] === 'wait_until_ready') {
             $result = performWaitUntilReady($cluster, $body, $elapsedNanos);
+        } elseif (isEventingOperation($body['op'])) {
+            $result = performEventingOperation($cluster, $body, $elapsedNanos);
         } else {
             $loc = $body['location'];
             $collection = $cluster->bucket($loc['bucket'])->scope($loc['scope'])->collection($loc['collection']);

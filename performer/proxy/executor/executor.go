@@ -89,8 +89,7 @@ func (e *Executor) performOperation(command *sdk.Command, sender sender.ResultSe
 	case *sdk.Command_CollectionCommand:
 		return e.performCollectionCommand(op.CollectionCommand, command.ReturnResult, sender)
 	case *sdk.Command_ScopeCommand:
-		e.sendUnimplemented("scope", sender)
-		return false
+		return e.performScopeCommand(op.ScopeCommand, command.ReturnResult, sender)
 	case *sdk.Command_RangeScan:
 		return e.performScan(op.RangeScan, sender)
 	default:
@@ -105,8 +104,22 @@ func (e *Executor) performClusterCommand(cmd *sdk.ClusterLevelCommand, returnRes
 	switch op := cmd.Command.(type) {
 	case *sdk.ClusterLevelCommand_WaitUntilReady:
 		return e.performWaitUntilReady(nil, op.WaitUntilReady, returnResult, sender)
+	case *sdk.ClusterLevelCommand_EventingFunctionManager:
+		return e.performClusterEventingCommand(op.EventingFunctionManager, returnResult, sender)
 	default:
 		e.sendUnimplemented(fmt.Sprintf("cluster-level %T", op), sender)
+		return false
+	}
+}
+
+func (e *Executor) performScopeCommand(cmd *sdk.ScopeLevelCommand, returnResult bool,
+	sender sender.ResultSender) bool {
+
+	switch op := cmd.Command.(type) {
+	case *sdk.ScopeLevelCommand_EventingFunctionManager:
+		return e.performScopeEventingCommand(cmd.Scope, op.EventingFunctionManager, returnResult, sender)
+	default:
+		e.sendUnimplemented(fmt.Sprintf("scope-level %T", op), sender)
 		return false
 	}
 }
