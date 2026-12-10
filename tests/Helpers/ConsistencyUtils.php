@@ -9,6 +9,7 @@ const PORTS = [
     'views' => 8092,
     'n1ql' => 8093,
     'fts' => 8094,
+    'eventing' => 8096,
 ];
 
 class ConsistencyUtils
@@ -277,6 +278,53 @@ class ConsistencyUtils
             $errorMsg ?? "Collection $collectionName has not been updated on all nodes",
             false,
             'mgmt'
+        );
+    }
+
+    private function eventingFunctionPath(string $functionName, ?string $bucketName, ?string $scopeName): string
+    {
+        $path = '/api/v1/functions/' . rawurlencode($functionName);
+        if ($bucketName !== null && $scopeName !== null) {
+            $path .= '?bucket=' . rawurlencode($bucketName) . '&scope=' . rawurlencode($scopeName);
+        }
+        return $path;
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function waitUntilEventingFunctionPresent(
+        string $functionName,
+        ?string $bucketName = null,
+        ?string $scopeName = null
+    ): void
+    {
+        fprintf(STDERR, "waiting until eventing function %s present on all nodes\n", $functionName);
+        $this->waitUntilAllNodesMatchPredicate(
+            $this->eventingFunctionPath($functionName, $bucketName, $scopeName),
+            fn (int $statusCode): bool => $statusCode === 200,
+            "Eventing function $functionName is not present on all nodes",
+            true,
+            'eventing'
+        );
+    }
+
+    /**
+     * @throws Exception
+     */
+    public function waitUntilEventingFunctionDropped(
+        string $functionName,
+        ?string $bucketName = null,
+        ?string $scopeName = null
+    ): void
+    {
+        fprintf(STDERR, "waiting until eventing function %s dropped on all nodes\n", $functionName);
+        $this->waitUntilAllNodesMatchPredicate(
+            $this->eventingFunctionPath($functionName, $bucketName, $scopeName),
+            fn (int $statusCode): bool => $statusCode === 404,
+            "Eventing function $functionName is not dropped on all nodes",
+            true,
+            'eventing'
         );
     }
 

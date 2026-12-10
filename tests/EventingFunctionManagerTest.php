@@ -91,61 +91,30 @@ JS;
         }
     }
 
-    private function eventingNodeCount(
-        EventingFunctionManagerInterface|ScopeEventingFunctionManagerInterface $manager
-    ): int
-    {
-        return max(1, $manager->functionsStatus()->numEventingNodes());
-    }
-
     private function waitForFunctionPresent(
         EventingFunctionManagerInterface|ScopeEventingFunctionManagerInterface $manager,
-        string $name
+        string $name,
+        ?string $bucketName = null,
+        ?string $scopeName = null
     ): EventingFunction
     {
-        $nodes = $this->eventingNodeCount($manager);
-        return $this->retryFor(
-            30,
-            500,
-            function () use ($manager, $name, $nodes): EventingFunction {
-                $fetched = null;
-                for ($i = 0; $i < $nodes; $i++) {
-                    $fetched = $manager->getFunction($name);
-                }
-                for ($i = 0; $i < $nodes; $i++) {
-                    $names = array_map(
-                        fn (EventingFunction $fn) => $fn->name(),
-                        $manager->getAllFunctions()
-                    );
-                    if (!in_array($name, $names, true)) {
-                        throw new RuntimeException("Function '$name' not yet visible in getAllFunctions()");
-                    }
-                }
-                return $fetched;
-            }
-        );
+        $this->consistencyUtil()->waitUntilEventingFunctionPresent($name, $bucketName, $scopeName);
+        return $manager->getFunction($name);
     }
 
     private function waitForFunctionAbsent(
         EventingFunctionManagerInterface|ScopeEventingFunctionManagerInterface $manager,
-        string $name
+        string $name,
+        ?string $bucketName = null,
+        ?string $scopeName = null
     ): void
     {
-        $nodes = $this->eventingNodeCount($manager);
-        $this->retryFor(
-            30,
-            500,
-            function () use ($manager, $name, $nodes): bool {
-                for ($i = 0; $i < $nodes; $i++) {
-                    try {
-                        $manager->getFunction($name);
-                    } catch (EventingFunctionNotFoundException $ex) {
-                        continue;
-                    }
-                    throw new RuntimeException("Function '$name' still exists after drop");
-                }
-                return true;
-            }
+        $this->consistencyUtil()->waitUntilEventingFunctionDropped($name, $bucketName, $scopeName);
+        $this->wrapException(
+            function () use ($manager, $name) {
+                $manager->getFunction($name);
+            },
+            EventingFunctionNotFoundException::class
         );
     }
 
@@ -302,7 +271,9 @@ JS;
     }
 
     private function runLifecycle(
-        EventingFunctionManagerInterface|ScopeEventingFunctionManagerInterface $manager
+        EventingFunctionManagerInterface|ScopeEventingFunctionManagerInterface $manager,
+        ?string $scopeBucket = null,
+        ?string $scopeName = null
     ): void
     {
         $functionName = $this->uniqueId("evtfn");
@@ -360,7 +331,7 @@ JS;
 
             $manager->upsertFunction($function);
 
-            $fetched = $this->waitForFunctionPresent($manager, $functionName);
+            $fetched = $this->waitForFunctionPresent($manager, $functionName, $scopeBucket, $scopeName);
             $this->assertEquals($functionName, $fetched->name());
             $this->assertEquals(self::VALID_SOURCE_CODE, $fetched->code());
             $this->assertEquals($sourceBucket, $fetched->sourceKeyspace()->bucket());
@@ -473,7 +444,7 @@ JS;
 
             $manager->dropFunction($functionName);
 
-            $this->waitForFunctionAbsent($manager, $functionName);
+            $this->waitForFunctionAbsent($manager, $functionName, $scopeBucket, $scopeName);
         } finally {
             $this->cleanupFunction($manager, $functionName);
             $this->dropBucketQuietly($metaBucket);
@@ -493,7 +464,7 @@ JS;
         $this->skipIfUnsupported($this->version()->supportsScopedEventingFunctions());
 
         $scopeManager = $this->openBucket()->defaultScope()->eventingFunctions();
-        $this->runLifecycle($scopeManager);
+        $this->runLifecycle($scopeManager, self::env()->bucketName(), "_default");
     }
 
     public function testScopeEventingFunctionFiltering()
@@ -527,9 +498,9 @@ JS;
             $scopeManager->upsertFunction($makeFn($sharedFunctionName, "scoped copy"));
 
             $this->waitForFunctionPresent($clusterManager, $adminFunctionName);
-            $this->waitForFunctionPresent($scopeManager, $scopedFunctionName);
+            $this->waitForFunctionPresent($scopeManager, $scopedFunctionName, $sourceBucket, "_default");
             $this->waitForFunctionPresent($clusterManager, $sharedFunctionName);
-            $this->waitForFunctionPresent($scopeManager, $sharedFunctionName);
+            $this->waitForFunctionPresent($scopeManager, $sharedFunctionName, $sourceBucket, "_default");
 
             $this->assertEquals("cluster copy", $clusterManager->getFunction($sharedFunctionName)->settings()->description());
             $this->assertEquals("scoped copy", $scopeManager->getFunction($sharedFunctionName)->settings()->description());
