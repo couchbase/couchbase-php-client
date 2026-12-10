@@ -24,6 +24,7 @@ use Couchbase\Management\BucketManagerInterface;
 use Couchbase\Management\QueryIndexManagerInterface;
 use Couchbase\Management\UserManagerInterface;
 use Couchbase\Management\AnalyticsIndexManagerInterface;
+use Couchbase\Management\EventingFunctionManagerInterface;
 use Couchbase\Management\SearchIndexManagerInterface;
 
 interface ClusterInterface
@@ -53,4 +54,6 @@ interface ClusterInterface
     public function queryIndexes(): QueryIndexManagerInterface;
 
     public function searchIndexes(): SearchIndexManagerInterface;
+
+    public function eventingFunctions(): EventingFunctionManagerInterface;
 }

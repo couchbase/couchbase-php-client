@@ -26,6 +26,8 @@
 #include <core/management/analytics_link_azure_blob_external.hxx>
 #include <core/management/analytics_link_couchbase_remote.hxx>
 #include <core/management/analytics_link_s3_external.hxx>
+#include <core/management/eventing_function.hxx>
+#include <core/management/eventing_status.hxx>
 
 #include <couchbase/cas.hxx>
 #include <couchbase/durability_level.hxx>
@@ -93,6 +95,16 @@ query_response_to_zval(zval* return_value, const core::operations::query_respons
 
 void
 search_query_response_to_zval(zval* return_value, const core::operations::search_response& resp);
+
+auto
+zval_to_eventing_function(const zval* function)
+  -> std::pair<core::management::eventing::function, core_error_info>;
+
+void
+eventing_function_to_zval(zval* return_value, const core::management::eventing::function& function);
+
+void
+eventing_status_to_zval(zval* return_value, const core::management::eventing::status& status);
 
 template<typename Integer>
 static auto

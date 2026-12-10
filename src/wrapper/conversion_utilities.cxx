@@ -1365,4 +1365,898 @@ decode_lookup_subdoc_opcode(const zval* spec)
              fmt::format("unexpected opcode field of the spec: \"{}\"",
                          std::string(Z_STRVAL_P(value), Z_STRLEN_P(value))) } };
 }
+
+namespace
+{
+auto
+zval_to_eventing_keyspace(const zval* value, std::string_view field_name)
+  -> std::pair<core::management::eventing::function_keyspace, core_error_info>
+{
+  if (value == nullptr || Z_TYPE_P(value) != IS_ARRAY) {
+    return { {},
+             { errc::common::invalid_argument,
+               ERROR_LOCATION,
+               fmt::format("expected array for {}", field_name) } };
+  }
+  core::management::eventing::function_keyspace keyspace{};
+  if (auto [e, bucket] = cb_get_string(value, "bucket"); e.ec) {
+    return { {}, e };
+  } else if (bucket && !bucket->empty()) {
+    keyspace.bucket = std::move(*bucket);
+  } else {
+    return { {},
+             { errc::common::invalid_argument,
+               ERROR_LOCATION,
+               fmt::format("missing bucket name in {}", field_name) } };
+  }
+  if (auto e = cb_assign_string(keyspace.scope, value, "scope"); e.ec) {
+    return { {}, e };
+  }
+  if (auto e = cb_assign_string(keyspace.collection, value, "collection"); e.ec) {
+    return { {}, e };
+  }
+  return { std::move(keyspace), {} };
+}
+
+void
+eventing_keyspace_to_zval(zval* return_value,
+                          const core::management::eventing::function_keyspace& keyspace)
+{
+  array_init(return_value);
+  add_assoc_stringl(return_value, "bucket", keyspace.bucket.data(), keyspace.bucket.size());
+  if (keyspace.scope) {
+    add_assoc_stringl(return_value, "scope", keyspace.scope->data(), keyspace.scope->size());
+  }
+  if (keyspace.collection) {
+    add_assoc_stringl(
+      return_value, "collection", keyspace.collection->data(), keyspace.collection->size());
+  }
+}
+
+auto
+is_masked_secret(const std::string& value) -> bool
+{
+  return value.empty() || value == "*****";
+}
+} // namespace
+
+auto
+zval_to_eventing_function(const zval* function)
+  -> std::pair<core::management::eventing::function, core_error_info>
+{
+  if (function == nullptr || Z_TYPE_P(function) != IS_ARRAY) {
+    return { {},
+             { errc::common::invalid_argument,
+               ERROR_LOCATION,
+               "expected array for eventing function argument" } };
+  }
+
+  core::management::eventing::function result{};
+  if (auto [e, name] = cb_get_string(function, "name"); e.ec) {
+    return { {}, e };
+  } else if (name && !name->empty()) {
+    result.name = std::move(*name);
+  } else {
+    return {
+      {}, { errc::common::invalid_argument, ERROR_LOCATION, "missing name in eventing function" }
+    };
+  }
+
+  if (auto [e, code] = cb_get_string(function, "code"); e.ec) {
+    return { {}, e };
+  } else if (code) {
+    result.code = std::move(*code);
+  } else {
+    return {
+      {}, { errc::common::invalid_argument, ERROR_LOCATION, "missing code in eventing function" }
+    };
+  }
+
+  if (const zval* val = zend_symtable_str_find(Z_ARRVAL_P(function), ZEND_STRL("metadataKeyspace"));
+      val != nullptr) {
+    auto [ks, e] = zval_to_eventing_keyspace(val, "metadataKeyspace");
+    if (e.ec) {
+      return { {}, e };
+    }
+    result.metadata_keyspace = std::move(ks);
+  } else {
+    return { {},
+             { errc::common::invalid_argument,
+               ERROR_LOCATION,
+               "missing metadataKeyspace in eventing function" } };
+  }
+
+  if (const zval* val = zend_symtable_str_find(Z_ARRVAL_P(function), ZEND_STRL("sourceKeyspace"));
+      val != nullptr) {
+    auto [ks, e] = zval_to_eventing_keyspace(val, "sourceKeyspace");
+    if (e.ec) {
+      return { {}, e };
+    }
+    result.source_keyspace = std::move(ks);
+  } else {
+    return { {},
+             { errc::common::invalid_argument,
+               ERROR_LOCATION,
+               "missing sourceKeyspace in eventing function" } };
+  }
+
+  if (auto e = cb_assign_string(result.version, function, "version"); e.ec) {
+    return { {}, e };
+  }
+  if (auto e = cb_assign_boolean(result.enforce_schema, function, "enforceSchema"); e.ec) {
+    return { {}, e };
+  }
+  if (auto [e, uuid] = cb_get_integer<std::int64_t>(function, "handlerUuid"); e.ec) {
+    return { {}, e };
+  } else if (uuid) {
+    result.handler_uuid = uuid;
+  }
+  if (auto e = cb_assign_string(result.function_instance_id, function, "functionInstanceId");
+      e.ec) {
+    return { {}, e };
+  }
+
+  if (const zval* buckets =
+        zend_symtable_str_find(Z_ARRVAL_P(function), ZEND_STRL("bucketBindings"));
+      buckets != nullptr && Z_TYPE_P(buckets) != IS_NULL) {
+    if (Z_TYPE_P(buckets) != IS_ARRAY) {
+      return {
+        {}, { errc::common::invalid_argument, ERROR_LOCATION, "expected array for bucketBindings" }
+      };
+    }
+    const zval* item = nullptr;
+    ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(buckets), item)
+    {
+      if (Z_TYPE_P(item) != IS_ARRAY) {
+        return { {},
+                 { errc::common::invalid_argument,
+                   ERROR_LOCATION,
+                   "expected array for bucket binding entry" } };
+      }
+      core::management::eventing::function_bucket_binding binding{};
+      if (auto [e, alias] = cb_get_string(item, "alias"); e.ec) {
+        return { {}, e };
+      } else if (alias && !alias->empty()) {
+        binding.alias = std::move(*alias);
+      } else {
+        return {
+          {}, { errc::common::invalid_argument, ERROR_LOCATION, "missing alias in bucket binding" }
+        };
+      }
+      const zval* ks_val = zend_symtable_str_find(Z_ARRVAL_P(item), ZEND_STRL("keyspace"));
+      auto [ks, ks_err] = zval_to_eventing_keyspace(ks_val, "bucketBindings[].keyspace");
+      if (ks_err.ec) {
+        return { {}, ks_err };
+      }
+      binding.name = std::move(ks);
+      if (auto [e, access] = cb_get_string(item, "access"); e.ec) {
+        return { {}, e };
+      } else if (access) {
+        if (*access == "readOnly" || *access == "r") {
+          binding.access = core::management::eventing::function_bucket_access::read_only;
+        } else if (*access == "readWrite" || *access == "rw") {
+          binding.access = core::management::eventing::function_bucket_access::read_write;
+        } else {
+          return { {},
+                   { errc::common::invalid_argument,
+                     ERROR_LOCATION,
+                     fmt::format("invalid bucket binding access: {}", *access) } };
+        }
+      }
+      result.bucket_bindings.emplace_back(std::move(binding));
+    }
+    ZEND_HASH_FOREACH_END();
+  }
+
+  if (const zval* urls = zend_symtable_str_find(Z_ARRVAL_P(function), ZEND_STRL("urlBindings"));
+      urls != nullptr && Z_TYPE_P(urls) != IS_NULL) {
+    if (Z_TYPE_P(urls) != IS_ARRAY) {
+      return {
+        {}, { errc::common::invalid_argument, ERROR_LOCATION, "expected array for urlBindings" }
+      };
+    }
+    const zval* item = nullptr;
+    ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(urls), item)
+    {
+      if (Z_TYPE_P(item) != IS_ARRAY) {
+        return {
+          {},
+          { errc::common::invalid_argument, ERROR_LOCATION, "expected array for url binding entry" }
+        };
+      }
+      core::management::eventing::function_url_binding binding{};
+      if (auto [e, alias] = cb_get_string(item, "alias"); e.ec) {
+        return { {}, e };
+      } else if (alias && !alias->empty()) {
+        binding.alias = std::move(*alias);
+      } else {
+        return {
+          {}, { errc::common::invalid_argument, ERROR_LOCATION, "missing alias in url binding" }
+        };
+      }
+      if (auto [e, hostname] = cb_get_string(item, "hostname"); e.ec) {
+        return { {}, e };
+      } else if (hostname && !hostname->empty()) {
+        binding.hostname = std::move(*hostname);
+      } else {
+        return {
+          {}, { errc::common::invalid_argument, ERROR_LOCATION, "missing hostname in url binding" }
+        };
+      }
+      if (auto e = cb_assign_boolean(binding.allow_cookies, item, "allowCookies"); e.ec) {
+        return { {}, e };
+      }
+      if (auto e =
+            cb_assign_boolean(binding.validate_ssl_certificate, item, "validateSslCertificate");
+          e.ec) {
+        return { {}, e };
+      }
+      if (const zval* auth = zend_symtable_str_find(Z_ARRVAL_P(item), ZEND_STRL("auth"));
+          auth != nullptr && Z_TYPE_P(auth) != IS_NULL) {
+        if (Z_TYPE_P(auth) != IS_ARRAY) {
+          return { {},
+                   { errc::common::invalid_argument,
+                     ERROR_LOCATION,
+                     "expected array for url binding auth" } };
+        }
+        auto [e, auth_type] = cb_get_string(auth, "authType");
+        if (e.ec) {
+          return { {}, e };
+        }
+        if (!auth_type || *auth_type == "no-auth") {
+          binding.auth = core::management::eventing::function_url_no_auth{};
+        } else if (*auth_type == "basic") {
+          core::management::eventing::function_url_auth_basic basic{};
+          if (auto e2 = cb_assign_string(basic.username, auth, "username"); e2.ec) {
+            return { {}, e2 };
+          }
+          if (auto e2 = cb_assign_string(basic.password, auth, "password"); e2.ec) {
+            return { {}, e2 };
+          }
+          binding.auth = std::move(basic);
+        } else if (*auth_type == "digest") {
+          core::management::eventing::function_url_auth_digest digest{};
+          if (auto e2 = cb_assign_string(digest.username, auth, "username"); e2.ec) {
+            return { {}, e2 };
+          }
+          if (auto e2 = cb_assign_string(digest.password, auth, "password"); e2.ec) {
+            return { {}, e2 };
+          }
+          binding.auth = std::move(digest);
+        } else if (*auth_type == "bearer") {
+          core::management::eventing::function_url_auth_bearer bearer{};
+          if (auto e2 = cb_assign_string(bearer.key, auth, "bearerKey"); e2.ec) {
+            return { {}, e2 };
+          }
+          binding.auth = std::move(bearer);
+        } else {
+          return { {},
+                   { errc::common::invalid_argument,
+                     ERROR_LOCATION,
+                     fmt::format("invalid url binding authType: {}", *auth_type) } };
+        }
+      }
+      result.url_bindings.emplace_back(std::move(binding));
+    }
+    ZEND_HASH_FOREACH_END();
+  }
+
+  if (const zval* constants =
+        zend_symtable_str_find(Z_ARRVAL_P(function), ZEND_STRL("constantBindings"));
+      constants != nullptr && Z_TYPE_P(constants) != IS_NULL) {
+    if (Z_TYPE_P(constants) != IS_ARRAY) {
+      return {
+        {},
+        { errc::common::invalid_argument, ERROR_LOCATION, "expected array for constantBindings" }
+      };
+    }
+    const zval* item = nullptr;
+    ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(constants), item)
+    {
+      if (Z_TYPE_P(item) != IS_ARRAY) {
+        return { {},
+                 { errc::common::invalid_argument,
+                   ERROR_LOCATION,
+                   "expected array for constant binding entry" } };
+      }
+      core::management::eventing::function_constant_binding binding{};
+      if (auto [e, alias] = cb_get_string(item, "alias"); e.ec) {
+        return { {}, e };
+      } else if (alias && !alias->empty()) {
+        binding.alias = std::move(*alias);
+      } else {
+        return {
+          {},
+          { errc::common::invalid_argument, ERROR_LOCATION, "missing alias in constant binding" }
+        };
+      }
+      if (auto [e, literal] = cb_get_string(item, "literal"); e.ec) {
+        return { {}, e };
+      } else if (literal) {
+        binding.literal = std::move(*literal);
+      } else {
+        return {
+          {},
+          { errc::common::invalid_argument, ERROR_LOCATION, "missing literal in constant binding" }
+        };
+      }
+      result.constant_bindings.emplace_back(std::move(binding));
+    }
+    ZEND_HASH_FOREACH_END();
+  }
+
+  if (const zval* settings = zend_symtable_str_find(Z_ARRVAL_P(function), ZEND_STRL("settings"));
+      settings != nullptr && Z_TYPE_P(settings) != IS_NULL) {
+    if (Z_TYPE_P(settings) != IS_ARRAY) {
+      return { {},
+               { errc::common::invalid_argument, ERROR_LOCATION, "expected array for settings" } };
+    }
+    auto& dst = result.settings;
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "cppWorkerThreadCount"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.cpp_worker_count = v;
+    }
+
+    if (auto [e, v] = cb_get_string(settings, "dcpStreamBoundary"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      if (*v == "everything") {
+        dst.dcp_stream_boundary = core::management::eventing::function_dcp_boundary::everything;
+      } else if (*v == "from_now") {
+        dst.dcp_stream_boundary = core::management::eventing::function_dcp_boundary::from_now;
+      } else {
+        return { {},
+                 { errc::common::invalid_argument,
+                   ERROR_LOCATION,
+                   fmt::format("invalid dcpStreamBoundary: {}", *v) } };
+      }
+    }
+
+    if (auto e = cb_assign_string(dst.description, settings, "description"); e.ec) {
+      return { {}, e };
+    }
+
+    if (auto [e, v] = cb_get_string(settings, "deploymentStatus"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      if (*v == "deployed") {
+        dst.deployment_status = core::management::eventing::function_deployment_status::deployed;
+      } else if (*v == "undeployed") {
+        dst.deployment_status = core::management::eventing::function_deployment_status::undeployed;
+      } else {
+        return { {},
+                 { errc::common::invalid_argument,
+                   ERROR_LOCATION,
+                   fmt::format("invalid deploymentStatus: {}", *v) } };
+      }
+    }
+
+    if (auto [e, v] = cb_get_string(settings, "processingStatus"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      if (*v == "running") {
+        dst.processing_status = core::management::eventing::function_processing_status::running;
+      } else if (*v == "paused") {
+        dst.processing_status = core::management::eventing::function_processing_status::paused;
+      } else {
+        return { {},
+                 { errc::common::invalid_argument,
+                   ERROR_LOCATION,
+                   fmt::format("invalid processingStatus: {}", *v) } };
+      }
+    }
+
+    if (auto [e, v] = cb_get_string(settings, "logLevel"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      if (*v == "INFO") {
+        dst.log_level = core::management::eventing::function_log_level::info;
+      } else if (*v == "ERROR") {
+        dst.log_level = core::management::eventing::function_log_level::error;
+      } else if (*v == "WARNING") {
+        dst.log_level = core::management::eventing::function_log_level::warning;
+      } else if (*v == "DEBUG") {
+        dst.log_level = core::management::eventing::function_log_level::debug;
+      } else if (*v == "TRACE") {
+        dst.log_level = core::management::eventing::function_log_level::trace;
+      } else {
+        return { {},
+                 { errc::common::invalid_argument,
+                   ERROR_LOCATION,
+                   fmt::format("invalid logLevel: {}", *v) } };
+      }
+    }
+
+    if (auto [e, v] = cb_get_string(settings, "languageCompatibility"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      if (*v == "6.0.0") {
+        dst.language_compatibility =
+          core::management::eventing::function_language_compatibility::version_6_0_0;
+      } else if (*v == "6.5.0") {
+        dst.language_compatibility =
+          core::management::eventing::function_language_compatibility::version_6_5_0;
+      } else if (*v == "6.6.2") {
+        dst.language_compatibility =
+          core::management::eventing::function_language_compatibility::version_6_6_2;
+      } else if (*v == "7.2.0") {
+        dst.language_compatibility =
+          core::management::eventing::function_language_compatibility::version_7_2_0;
+      } else {
+        return { {},
+                 { errc::common::invalid_argument,
+                   ERROR_LOCATION,
+                   fmt::format("invalid languageCompatibility: {}", *v) } };
+      }
+    }
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "executionTimeout"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.execution_timeout = std::chrono::seconds{ *v };
+    }
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "lcbInstCapacity"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.lcb_inst_capacity = v;
+    }
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "lcbRetryCount"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.lcb_retry_count = v;
+    }
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "lcbTimeout"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.lcb_timeout = std::chrono::seconds{ *v };
+    }
+
+    if (auto [e, v] = cb_get_string(settings, "queryConsistency"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      if (*v == "notBounded") {
+        dst.query_consistency = query_scan_consistency::not_bounded;
+      } else if (*v == "requestPlus") {
+        dst.query_consistency = query_scan_consistency::request_plus;
+      } else {
+        return { {},
+                 { errc::common::invalid_argument,
+                   ERROR_LOCATION,
+                   fmt::format("invalid queryConsistency: {}", *v) } };
+      }
+    }
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "numTimerPartitions"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.num_timer_partitions = v;
+    }
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "sockBatchSize"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.sock_batch_size = v;
+    }
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "tickDuration"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.tick_duration = std::chrono::milliseconds{ *v };
+    }
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "timerContextSize"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.timer_context_size = v;
+    }
+
+    if (auto e = cb_assign_string(dst.user_prefix, settings, "userPrefix"); e.ec) {
+      return { {}, e };
+    }
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "bucketCacheSize"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.bucket_cache_size = v;
+    }
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "bucketCacheAge"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.bucket_cache_age = std::chrono::milliseconds{ *v };
+    }
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "curlMaxAllowedRespSize"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.curl_max_allowed_resp_size = v;
+    }
+
+    if (auto e = cb_assign_boolean(dst.query_prepare_all, settings, "queryPrepareAll"); e.ec) {
+      return { {}, e };
+    }
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "workerCount"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.worker_count = v;
+    }
+
+    if (auto e = cb_assign_vector_of_strings(dst.handler_headers, settings, "handlerHeaders");
+        e.ec) {
+      return { {}, e };
+    }
+
+    if (auto e = cb_assign_vector_of_strings(dst.handler_footers, settings, "handlerFooters");
+        e.ec) {
+      return { {}, e };
+    }
+
+    if (auto e = cb_assign_boolean(dst.enable_app_log_rotation, settings, "enableAppLogRotation");
+        e.ec) {
+      return { {}, e };
+    }
+
+    if (auto e = cb_assign_string(dst.app_log_dir, settings, "appLogDir"); e.ec) {
+      return { {}, e };
+    }
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "appLogMaxSize"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.app_log_max_size = v;
+    }
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "appLogMaxFiles"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.app_log_max_files = v;
+    }
+
+    if (auto [e, v] = cb_get_integer<std::int64_t>(settings, "checkpointInterval"); e.ec) {
+      return { {}, e };
+    } else if (v) {
+      dst.checkpoint_interval = std::chrono::seconds{ *v };
+    }
+  }
+
+  return { std::move(result), {} };
+}
+
+void
+eventing_function_to_zval(zval* return_value, const core::management::eventing::function& function)
+{
+  array_init(return_value);
+  add_assoc_stringl(return_value, "name", function.name.data(), function.name.size());
+  add_assoc_stringl(return_value, "code", function.code.data(), function.code.size());
+
+  zval meta_ks;
+  eventing_keyspace_to_zval(&meta_ks, function.metadata_keyspace);
+  add_assoc_zval(return_value, "metadataKeyspace", &meta_ks);
+
+  zval src_ks;
+  eventing_keyspace_to_zval(&src_ks, function.source_keyspace);
+  add_assoc_zval(return_value, "sourceKeyspace", &src_ks);
+
+  if (function.version) {
+    add_assoc_stringl(return_value, "version", function.version->data(), function.version->size());
+  }
+  if (function.enforce_schema) {
+    add_assoc_bool(return_value, "enforceSchema", function.enforce_schema.value());
+  }
+  if (function.handler_uuid) {
+    add_assoc_long(return_value, "handlerUuid", static_cast<zend_long>(*function.handler_uuid));
+  }
+  if (function.function_instance_id) {
+    add_assoc_stringl(return_value,
+                      "functionInstanceId",
+                      function.function_instance_id->data(),
+                      function.function_instance_id->size());
+  }
+
+  zval buckets;
+  array_init_size(&buckets, function.bucket_bindings.size());
+  for (const auto& binding : function.bucket_bindings) {
+    zval entry;
+    array_init(&entry);
+    add_assoc_stringl(&entry, "alias", binding.alias.data(), binding.alias.size());
+    zval ks;
+    eventing_keyspace_to_zval(&ks, binding.name);
+    add_assoc_zval(&entry, "keyspace", &ks);
+    switch (binding.access) {
+      case core::management::eventing::function_bucket_access::read_only:
+        add_assoc_string(&entry, "access", "readOnly");
+        break;
+      case core::management::eventing::function_bucket_access::read_write:
+        add_assoc_string(&entry, "access", "readWrite");
+        break;
+    }
+    add_next_index_zval(&buckets, &entry);
+  }
+  add_assoc_zval(return_value, "bucketBindings", &buckets);
+
+  zval urls;
+  array_init_size(&urls, function.url_bindings.size());
+  for (const auto& binding : function.url_bindings) {
+    zval entry;
+    array_init(&entry);
+    add_assoc_stringl(&entry, "alias", binding.alias.data(), binding.alias.size());
+    add_assoc_stringl(&entry, "hostname", binding.hostname.data(), binding.hostname.size());
+    add_assoc_bool(&entry, "allowCookies", binding.allow_cookies);
+    add_assoc_bool(&entry, "validateSslCertificate", binding.validate_ssl_certificate);
+
+    zval auth;
+    array_init(&auth);
+    if (std::holds_alternative<core::management::eventing::function_url_no_auth>(binding.auth)) {
+      add_assoc_string(&auth, "authType", "no-auth");
+    } else if (const auto* basic =
+                 std::get_if<core::management::eventing::function_url_auth_basic>(&binding.auth)) {
+      add_assoc_string(&auth, "authType", "basic");
+      add_assoc_stringl(&auth, "username", basic->username.data(), basic->username.size());
+      if (!is_masked_secret(basic->password)) {
+        add_assoc_stringl(&auth, "password", basic->password.data(), basic->password.size());
+      }
+    } else if (const auto* digest =
+                 std::get_if<core::management::eventing::function_url_auth_digest>(&binding.auth)) {
+      add_assoc_string(&auth, "authType", "digest");
+      add_assoc_stringl(&auth, "username", digest->username.data(), digest->username.size());
+      if (!is_masked_secret(digest->password)) {
+        add_assoc_stringl(&auth, "password", digest->password.data(), digest->password.size());
+      }
+    } else if (const auto* bearer =
+                 std::get_if<core::management::eventing::function_url_auth_bearer>(&binding.auth)) {
+      add_assoc_string(&auth, "authType", "bearer");
+      if (!is_masked_secret(bearer->key)) {
+        add_assoc_stringl(&auth, "bearerKey", bearer->key.data(), bearer->key.size());
+      }
+    }
+    add_assoc_zval(&entry, "auth", &auth);
+    add_next_index_zval(&urls, &entry);
+  }
+  add_assoc_zval(return_value, "urlBindings", &urls);
+
+  zval constants;
+  array_init_size(&constants, function.constant_bindings.size());
+  for (const auto& binding : function.constant_bindings) {
+    zval entry;
+    array_init(&entry);
+    add_assoc_stringl(&entry, "alias", binding.alias.data(), binding.alias.size());
+    add_assoc_stringl(&entry, "literal", binding.literal.data(), binding.literal.size());
+    add_next_index_zval(&constants, &entry);
+  }
+  add_assoc_zval(return_value, "constantBindings", &constants);
+
+  zval settings;
+  array_init(&settings);
+  const auto& src = function.settings;
+  if (src.cpp_worker_count) {
+    add_assoc_long(
+      &settings, "cppWorkerThreadCount", static_cast<zend_long>(*src.cpp_worker_count));
+  }
+  if (src.dcp_stream_boundary) {
+    switch (*src.dcp_stream_boundary) {
+      case core::management::eventing::function_dcp_boundary::everything:
+        add_assoc_string(&settings, "dcpStreamBoundary", "everything");
+        break;
+      case core::management::eventing::function_dcp_boundary::from_now:
+        add_assoc_string(&settings, "dcpStreamBoundary", "from_now");
+        break;
+    }
+  }
+  if (src.description) {
+    add_assoc_stringl(&settings, "description", src.description->data(), src.description->size());
+  }
+  if (src.deployment_status) {
+    switch (*src.deployment_status) {
+      case core::management::eventing::function_deployment_status::deployed:
+        add_assoc_string(&settings, "deploymentStatus", "deployed");
+        break;
+      case core::management::eventing::function_deployment_status::undeployed:
+        add_assoc_string(&settings, "deploymentStatus", "undeployed");
+        break;
+    }
+  }
+  if (src.processing_status) {
+    switch (*src.processing_status) {
+      case core::management::eventing::function_processing_status::running:
+        add_assoc_string(&settings, "processingStatus", "running");
+        break;
+      case core::management::eventing::function_processing_status::paused:
+        add_assoc_string(&settings, "processingStatus", "paused");
+        break;
+    }
+  }
+  if (src.log_level) {
+    switch (*src.log_level) {
+      case core::management::eventing::function_log_level::info:
+        add_assoc_string(&settings, "logLevel", "INFO");
+        break;
+      case core::management::eventing::function_log_level::error:
+        add_assoc_string(&settings, "logLevel", "ERROR");
+        break;
+      case core::management::eventing::function_log_level::warning:
+        add_assoc_string(&settings, "logLevel", "WARNING");
+        break;
+      case core::management::eventing::function_log_level::debug:
+        add_assoc_string(&settings, "logLevel", "DEBUG");
+        break;
+      case core::management::eventing::function_log_level::trace:
+        add_assoc_string(&settings, "logLevel", "TRACE");
+        break;
+    }
+  }
+  if (src.language_compatibility) {
+    switch (*src.language_compatibility) {
+      case core::management::eventing::function_language_compatibility::version_6_0_0:
+        add_assoc_string(&settings, "languageCompatibility", "6.0.0");
+        break;
+      case core::management::eventing::function_language_compatibility::version_6_5_0:
+        add_assoc_string(&settings, "languageCompatibility", "6.5.0");
+        break;
+      case core::management::eventing::function_language_compatibility::version_6_6_2:
+        add_assoc_string(&settings, "languageCompatibility", "6.6.2");
+        break;
+      case core::management::eventing::function_language_compatibility::version_7_2_0:
+        add_assoc_string(&settings, "languageCompatibility", "7.2.0");
+        break;
+    }
+  }
+  if (src.execution_timeout) {
+    add_assoc_long(
+      &settings, "executionTimeout", static_cast<zend_long>(src.execution_timeout->count()));
+  }
+  if (src.lcb_inst_capacity) {
+    add_assoc_long(&settings, "lcbInstCapacity", static_cast<zend_long>(*src.lcb_inst_capacity));
+  }
+  if (src.lcb_retry_count) {
+    add_assoc_long(&settings, "lcbRetryCount", static_cast<zend_long>(*src.lcb_retry_count));
+  }
+  if (src.lcb_timeout) {
+    add_assoc_long(&settings, "lcbTimeout", static_cast<zend_long>(src.lcb_timeout->count()));
+  }
+  if (src.query_consistency) {
+    switch (*src.query_consistency) {
+      case query_scan_consistency::not_bounded:
+        add_assoc_string(&settings, "queryConsistency", "notBounded");
+        break;
+      case query_scan_consistency::request_plus:
+        add_assoc_string(&settings, "queryConsistency", "requestPlus");
+        break;
+    }
+  }
+  if (src.num_timer_partitions) {
+    add_assoc_long(
+      &settings, "numTimerPartitions", static_cast<zend_long>(*src.num_timer_partitions));
+  }
+  if (src.sock_batch_size) {
+    add_assoc_long(&settings, "sockBatchSize", static_cast<zend_long>(*src.sock_batch_size));
+  }
+  if (src.tick_duration) {
+    add_assoc_long(&settings, "tickDuration", static_cast<zend_long>(src.tick_duration->count()));
+  }
+  if (src.timer_context_size) {
+    add_assoc_long(&settings, "timerContextSize", static_cast<zend_long>(*src.timer_context_size));
+  }
+  if (src.user_prefix) {
+    add_assoc_stringl(&settings, "userPrefix", src.user_prefix->data(), src.user_prefix->size());
+  }
+  if (src.bucket_cache_size) {
+    add_assoc_long(&settings, "bucketCacheSize", static_cast<zend_long>(*src.bucket_cache_size));
+  }
+  if (src.bucket_cache_age) {
+    add_assoc_long(
+      &settings, "bucketCacheAge", static_cast<zend_long>(src.bucket_cache_age->count()));
+  }
+  if (src.curl_max_allowed_resp_size) {
+    add_assoc_long(
+      &settings, "curlMaxAllowedRespSize", static_cast<zend_long>(*src.curl_max_allowed_resp_size));
+  }
+  if (src.query_prepare_all) {
+    add_assoc_bool(&settings, "queryPrepareAll", *src.query_prepare_all);
+  }
+  if (src.worker_count) {
+    add_assoc_long(&settings, "workerCount", static_cast<zend_long>(*src.worker_count));
+  }
+  if (!src.handler_headers.empty()) {
+    zval headers;
+    array_init_size(&headers, src.handler_headers.size());
+    for (const auto& header : src.handler_headers) {
+      add_next_index_stringl(&headers, header.data(), header.size());
+    }
+    add_assoc_zval(&settings, "handlerHeaders", &headers);
+  }
+  if (!src.handler_footers.empty()) {
+    zval footers;
+    array_init_size(&footers, src.handler_footers.size());
+    for (const auto& footer : src.handler_footers) {
+      add_next_index_stringl(&footers, footer.data(), footer.size());
+    }
+    add_assoc_zval(&settings, "handlerFooters", &footers);
+  }
+  if (src.enable_app_log_rotation) {
+    add_assoc_bool(&settings, "enableAppLogRotation", *src.enable_app_log_rotation);
+  }
+  if (src.app_log_dir) {
+    add_assoc_stringl(&settings, "appLogDir", src.app_log_dir->data(), src.app_log_dir->size());
+  }
+  if (src.app_log_max_size) {
+    add_assoc_long(&settings, "appLogMaxSize", static_cast<zend_long>(*src.app_log_max_size));
+  }
+  if (src.app_log_max_files) {
+    add_assoc_long(&settings, "appLogMaxFiles", static_cast<zend_long>(*src.app_log_max_files));
+  }
+  if (src.checkpoint_interval) {
+    add_assoc_long(
+      &settings, "checkpointInterval", static_cast<zend_long>(src.checkpoint_interval->count()));
+  }
+  add_assoc_zval(return_value, "settings", &settings);
+}
+
+void
+eventing_status_to_zval(zval* return_value, const core::management::eventing::status& status)
+{
+  array_init(return_value);
+  add_assoc_long(
+    return_value, "numEventingNodes", static_cast<zend_long>(status.num_eventing_nodes));
+
+  zval functions;
+  array_init_size(&functions, status.functions.size());
+  for (const auto& fn : status.functions) {
+    zval entry;
+    array_init(&entry);
+    add_assoc_stringl(&entry, "name", fn.name.data(), fn.name.size());
+    switch (fn.status) {
+      case core::management::eventing::function_status::undeployed:
+        add_assoc_string(&entry, "status", "undeployed");
+        break;
+      case core::management::eventing::function_status::undeploying:
+        add_assoc_string(&entry, "status", "undeploying");
+        break;
+      case core::management::eventing::function_status::deploying:
+        add_assoc_string(&entry, "status", "deploying");
+        break;
+      case core::management::eventing::function_status::deployed:
+        add_assoc_string(&entry, "status", "deployed");
+        break;
+      case core::management::eventing::function_status::paused:
+        add_assoc_string(&entry, "status", "paused");
+        break;
+      case core::management::eventing::function_status::pausing:
+        add_assoc_string(&entry, "status", "pausing");
+        break;
+      case core::management::eventing::function_status::resuming:
+        add_assoc_string(&entry, "status", "resuming");
+        break;
+      case core::management::eventing::function_status::unknown:
+        add_assoc_string(&entry, "status", "unknown");
+        break;
+    }
+    add_assoc_long(
+      &entry, "numBootstrappingNodes", static_cast<zend_long>(fn.num_bootstrapping_nodes));
+    add_assoc_long(&entry, "numDeployedNodes", static_cast<zend_long>(fn.num_deployed_nodes));
+    switch (fn.deployment_status) {
+      case core::management::eventing::function_deployment_status::deployed:
+        add_assoc_string(&entry, "deploymentStatus", "deployed");
+        break;
+      case core::management::eventing::function_deployment_status::undeployed:
+        add_assoc_string(&entry, "deploymentStatus", "undeployed");
+        break;
+    }
+    switch (fn.processing_status) {
+      case core::management::eventing::function_processing_status::running:
+        add_assoc_string(&entry, "processingStatus", "running");
+        break;
+      case core::management::eventing::function_processing_status::paused:
+        add_assoc_string(&entry, "processingStatus", "paused");
+        break;
+    }
+    add_next_index_zval(&functions, &entry);
+  }
+  add_assoc_zval(return_value, "functions", &functions);
+}
 } // namespace couchbase::php
