@@ -32,6 +32,8 @@ interface ClusterInterface
 
     public function query(string $statement, ?QueryOptions $options = null): QueryResult;
 
+    public function conversationalQuery(): ConversationalQueryInterface;
+
     public function analyticsQuery(string $statement, ?AnalyticsOptions $options = null): AnalyticsResult;
 
     public function searchQuery(string $indexName, SearchQuery $query, ?SearchOptions $options = null): SearchResult;

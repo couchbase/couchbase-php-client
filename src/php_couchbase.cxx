@@ -15,6 +15,7 @@
  */
 
 #include "wrapper/common.hxx"
+#include "wrapper/conversational_query_resource.hxx"
 #include "wrapper/core_span_resource.hxx"
 #include "wrapper/logger.hxx"
 #include "wrapper/persistent_connections_cache.hxx"
@@ -57,6 +58,11 @@ ZEND_RSRC_DTOR_FUNC(couchbase_destroy_core_scan_result)
 ZEND_RSRC_DTOR_FUNC(couchbase_destroy_core_span_resource)
 {
   couchbase::php::destroy_core_span_resource(res);
+}
+
+ZEND_RSRC_DTOR_FUNC(couchbase_destroy_conversational_chat)
+{
+  couchbase::php::destroy_conversational_chat_resource(res);
 }
 
 PHP_RSHUTDOWN_FUNCTION(couchbase)
@@ -209,6 +215,12 @@ PHP_MINIT_FUNCTION(couchbase)
 
   couchbase::php::set_core_span_destructor_id(zend_register_list_destructors_ex(
     couchbase::php::destroy_core_span_resource, nullptr, "couchbase_core_span", module_number));
+
+  couchbase::php::set_conversational_chat_destructor_id(
+    zend_register_list_destructors_ex(couchbase_destroy_conversational_chat,
+                                      nullptr,
+                                      "couchbase_conversational_chat",
+                                      module_number));
 
   return SUCCESS;
 }
@@ -4318,6 +4330,286 @@ PHP_FUNCTION(coreMeterRecordOperationDuration)
   handle->record_core_meter_operation_duration(value, tags);
 }
 
+static inline couchbase::php::conversational_chat_resource*
+fetch_couchbase_conversational_chat_from_resource(zval* resource)
+{
+  return static_cast<couchbase::php::conversational_chat_resource*>(
+    zend_fetch_resource(Z_RES_P(resource),
+                        "couchbase_conversational_chat",
+                        couchbase::php::get_conversational_chat_destructor_id()));
+}
+
+PHP_FUNCTION(conversationalQuery)
+{
+  zval* connection = nullptr;
+  zend_string* prompt = nullptr;
+  zval* keyspaces = nullptr;
+  zval* options = nullptr;
+  zval* spans = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(3, 5)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_STR(prompt)
+  Z_PARAM_ARRAY(keyspaces)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL_OR_NULL(spans)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+  if (auto e = couchbase::php::conversational_query(
+        handle, return_value, spans, prompt, keyspaces, options);
+      e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
+PHP_FUNCTION(conversationalQueryBeginChat)
+{
+  zval* connection = nullptr;
+  zval* keyspaces = nullptr;
+  zval* options = nullptr;
+  zval* spans = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(2, 4)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_ARRAY(keyspaces)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL_OR_NULL(spans)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+  auto [res, e] =
+    couchbase::php::conversational_query_begin_chat(handle, spans, keyspaces, options);
+  if (e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+  RETURN_RES(res);
+}
+
+PHP_FUNCTION(conversationalQueryAttachChat)
+{
+  zval* chat_handle = nullptr;
+  zval* options = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(1, 2)
+  Z_PARAM_ARRAY(chat_handle)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto [res, e] = couchbase::php::conversational_query_attach_chat(chat_handle, options);
+  if (e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+  RETURN_RES(res);
+}
+
+PHP_FUNCTION(conversationalQueryAsk)
+{
+  zval* connection = nullptr;
+  zval* chat_state = nullptr;
+  zend_string* prompt = nullptr;
+  zval* options = nullptr;
+  zval* spans = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(3, 5)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_RESOURCE(chat_state)
+  Z_PARAM_STR(prompt)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL_OR_NULL(spans)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+  auto* chat = fetch_couchbase_conversational_chat_from_resource(chat_state);
+  if (chat == nullptr) {
+    RETURN_THROWS();
+  }
+  if (auto e = couchbase::php::conversational_query_ask(
+        handle, chat, return_value, spans, prompt, options);
+      e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
+PHP_FUNCTION(conversationalQueryPause)
+{
+  zval* connection = nullptr;
+  zval* chat_state = nullptr;
+  zval* options = nullptr;
+  zval* spans = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(2, 4)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_RESOURCE(chat_state)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL_OR_NULL(spans)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+  auto* chat = fetch_couchbase_conversational_chat_from_resource(chat_state);
+  if (chat == nullptr) {
+    RETURN_THROWS();
+  }
+  if (auto e =
+        couchbase::php::conversational_query_pause(handle, chat, return_value, spans, options);
+      e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
+PHP_FUNCTION(conversationalQueryResume)
+{
+  zval* connection = nullptr;
+  zval* chat_state = nullptr;
+  zval* options = nullptr;
+  zval* spans = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(2, 4)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_RESOURCE(chat_state)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL_OR_NULL(spans)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+  auto* chat = fetch_couchbase_conversational_chat_from_resource(chat_state);
+  if (chat == nullptr) {
+    RETURN_THROWS();
+  }
+  if (auto e =
+        couchbase::php::conversational_query_resume(handle, chat, return_value, spans, options);
+      e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
+PHP_FUNCTION(conversationalQueryEnd)
+{
+  zval* connection = nullptr;
+  zval* chat_state = nullptr;
+  zval* options = nullptr;
+  zval* spans = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(2, 4)
+  Z_PARAM_RESOURCE(connection)
+  Z_PARAM_RESOURCE(chat_state)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL_OR_NULL(spans)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* handle = fetch_couchbase_connection_from_resource(connection);
+  if (handle == nullptr) {
+    RETURN_THROWS();
+  }
+  auto* chat = fetch_couchbase_conversational_chat_from_resource(chat_state);
+  if (chat == nullptr) {
+    RETURN_THROWS();
+  }
+  if (auto e = couchbase::php::conversational_query_end(handle, chat, return_value, spans, options);
+      e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
+PHP_FUNCTION(conversationalQueryChatHandle)
+{
+  zval* chat_state = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(1, 1)
+  Z_PARAM_RESOURCE(chat_state)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* chat = fetch_couchbase_conversational_chat_from_resource(chat_state);
+  if (chat == nullptr) {
+    RETURN_THROWS();
+  }
+  if (auto e = couchbase::php::conversational_query_chat_handle(chat, return_value); e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
+PHP_FUNCTION(conversationalQueryHandleToJson)
+{
+  zend_string* chat_id = nullptr;
+  zend_string* owner = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(1, 2)
+  Z_PARAM_STR(chat_id)
+  Z_PARAM_OPTIONAL
+  Z_PARAM_STR_OR_NULL(owner)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  if (auto e = couchbase::php::conversational_query_handle_to_json(return_value, chat_id, owner);
+      e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
+PHP_FUNCTION(conversationalQueryHandleFromJson)
+{
+  zend_string* json = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(1, 1)
+  Z_PARAM_STR(json)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  if (auto e = couchbase::php::conversational_query_handle_from_json(return_value, json); e.ec) {
+    couchbase_throw_exception(e);
+    RETURN_THROWS();
+  }
+}
+
 static PHP_MINFO_FUNCTION(couchbase)
 {
   php_info_print_table_start();
@@ -5389,6 +5681,68 @@ ZEND_ARG_TYPE_INFO(0, duration_us, IS_LONG, 0)
 ZEND_ARG_TYPE_INFO(0, tags, IS_ARRAY, 0)
 ZEND_END_ARG_INFO()
 
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_conversationalQuery, 0, 0, 3)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_TYPE_INFO(0, prompt, IS_STRING, 0)
+ZEND_ARG_TYPE_INFO(0, keyspaces, IS_ARRAY, 0)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_conversationalQueryBeginChat, 0, 0, 2)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_TYPE_INFO(0, keyspaces, IS_ARRAY, 0)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_conversationalQueryAttachChat, 0, 0, 1)
+ZEND_ARG_TYPE_INFO(0, handle, IS_ARRAY, 0)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_conversationalQueryAsk, 0, 0, 3)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_INFO(0, chatState)
+ZEND_ARG_TYPE_INFO(0, prompt, IS_STRING, 0)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_conversationalQueryPause, 0, 0, 2)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_INFO(0, chatState)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_conversationalQueryResume, 0, 0, 2)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_INFO(0, chatState)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_conversationalQueryEnd, 0, 0, 2)
+ZEND_ARG_INFO(0, connection)
+ZEND_ARG_INFO(0, chatState)
+ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_conversationalQueryChatHandle, 0, 0, 1)
+ZEND_ARG_INFO(0, chatState)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_conversationalQueryHandleToJson, 0, 0, 1)
+ZEND_ARG_TYPE_INFO(0, chatId, IS_STRING, 0)
+ZEND_ARG_TYPE_INFO(0, owner, IS_STRING, 1)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_conversationalQueryHandleFromJson, 0, 0, 1)
+ZEND_ARG_TYPE_INFO(0, json, IS_STRING, 0)
+ZEND_END_ARG_INFO()
+
 // clang-format off
 static zend_function_entry couchbase_functions[] = {
         ZEND_NS_FE("Couchbase\\Extension", notifyFork, ai_CouchbaseExtension_notifyFork)
@@ -5533,6 +5887,17 @@ static zend_function_entry couchbase_functions[] = {
         ZEND_NS_FE("Couchbase\\Extension", coreSpanEnd, ai_CouchbaseExtension_coreSpanEnd)
         ZEND_NS_FE("Couchbase\\Extension", coreSpanAddTag, ai_CouchbaseExtension_coreSpanAddTag)
         ZEND_NS_FE("Couchbase\\Extension", coreMeterRecordOperationDuration, ai_CouchbaseExtension_coreMeterRecordOperationDuration)
+
+        ZEND_NS_FE("Couchbase\\Extension", conversationalQuery, ai_CouchbaseExtension_conversationalQuery)
+        ZEND_NS_FE("Couchbase\\Extension", conversationalQueryBeginChat, ai_CouchbaseExtension_conversationalQueryBeginChat)
+        ZEND_NS_FE("Couchbase\\Extension", conversationalQueryAttachChat, ai_CouchbaseExtension_conversationalQueryAttachChat)
+        ZEND_NS_FE("Couchbase\\Extension", conversationalQueryAsk, ai_CouchbaseExtension_conversationalQueryAsk)
+        ZEND_NS_FE("Couchbase\\Extension", conversationalQueryPause, ai_CouchbaseExtension_conversationalQueryPause)
+        ZEND_NS_FE("Couchbase\\Extension", conversationalQueryResume, ai_CouchbaseExtension_conversationalQueryResume)
+        ZEND_NS_FE("Couchbase\\Extension", conversationalQueryEnd, ai_CouchbaseExtension_conversationalQueryEnd)
+        ZEND_NS_FE("Couchbase\\Extension", conversationalQueryChatHandle, ai_CouchbaseExtension_conversationalQueryChatHandle)
+        ZEND_NS_FE("Couchbase\\Extension", conversationalQueryHandleToJson, ai_CouchbaseExtension_conversationalQueryHandleToJson)
+        ZEND_NS_FE("Couchbase\\Extension", conversationalQueryHandleFromJson, ai_CouchbaseExtension_conversationalQueryHandleFromJson)
         PHP_FE_END
 };
 
