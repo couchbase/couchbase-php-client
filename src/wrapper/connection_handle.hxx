@@ -68,6 +68,9 @@ public:
   COUCHBASE_API
   auto cluster() const -> couchbase::core::cluster;
 
+  COUCHBASE_API
+  auto buffering_core_spans() const -> bool;
+
   /* closes the core cluster; its io_context stops once the pending handlers have run */
   COUCHBASE_API
   void close();

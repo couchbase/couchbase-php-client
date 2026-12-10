@@ -225,6 +225,17 @@ class Cluster implements ClusterInterface
     }
 
     /**
+     * Returns the entry point for Conversational Query operations on this cluster.
+     *
+     * @return ConversationalQueryInterface
+     * @since 4.7.0
+     */
+    public function conversationalQuery(): ConversationalQueryInterface
+    {
+        return new ConversationalQuery($this->core, $this->observability);
+    }
+
+    /**
      * Executes an analytics query against the cluster.
      * Note: On Couchbase Server versions < 6.5 a bucket must be opened before using analyticsQuery.
      *

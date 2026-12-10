@@ -53,10 +53,10 @@ class QueryWarning
     /**
      * Returns the error message.
      *
-     * @return int
+     * @return string
      * @since 4.0.0
      */
-    public function message(): int
+    public function message(): string
     {
         return $this->message;
     }

@@ -272,6 +272,8 @@ build_error_context(const core::error_context::query& ctx) -> query_error_contex
   out.parameters = ctx.parameters;
   out.first_error_message = ctx.first_error_message;
   out.first_error_code = ctx.first_error_code;
+  out.first_error_reason_code = ctx.first_error_reason_code;
+  out.first_error_reason_message = ctx.first_error_reason_message;
   out.http_status = ctx.http_status;
   out.http_body = ctx.http_body;
   out.retry_attempts = ctx.retry_attempts;
@@ -6453,6 +6455,12 @@ auto
 connection_handle::cluster() const -> couchbase::core::cluster
 {
   return impl_->core_api();
+}
+
+auto
+connection_handle::buffering_core_spans() const -> bool
+{
+  return impl_->buffering_core_spans();
 }
 
 COUCHBASE_API
