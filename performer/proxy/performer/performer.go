@@ -73,6 +73,10 @@ func (ts *Performer) PerformerCapsFetch(context.Context, *performer.PerformerCap
 		protoSDK.Caps_SDK_CONVERSATIONAL_QUERY,
 		protoSDK.Caps_SDK_STABLE_OTEL_SEMANTIC_CONVENTIONS,
 		protoSDK.Caps_SDK_STABLE_OTEL_SEMANTIC_CONVENTIONS_EMITTED_BY_DEFAULT,
+		protoSDK.Caps_SDK_EVENTING_FUNCTION_MANAGER,
+		protoSDK.Caps_SDK_SCOPE_EVENTING_FUNCTION_MANAGER,
+		protoSDK.Caps_SDK_EVENTING_RESUMING_FUNCTION_STATUS,
+		protoSDK.Caps_SDK_EVENTING_ERRORS,
 	}
 
 	// Not CLUSTER_CONFIG_1: PHP ClusterOptions lacks transcoder and num_kv_connections.
