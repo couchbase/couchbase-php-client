@@ -220,4 +220,11 @@ class KeyValueMutateInTest extends Helpers\CouchbaseTestCase
             $this->assertNotEquals('${Mutation.value_crc32c}', $extra->content(1));
         }
     }
+
+    public function testMutateInOptionsExportAccessDeleted()
+    {
+        $this->assertNull(MutateInOptions::export(MutateInOptions::build())['accessDeleted']);
+        $this->assertTrue(MutateInOptions::export(MutateInOptions::build()->accessDeleted(true))['accessDeleted']);
+        $this->assertFalse(MutateInOptions::export(MutateInOptions::build()->accessDeleted(false))['accessDeleted']);
+    }
 }

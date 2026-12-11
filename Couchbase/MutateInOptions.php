@@ -34,6 +34,7 @@ class MutateInOptions
     private ?int $expirySeconds = null;
     private ?int $expiryTimestamp = null;
     private ?bool $preserveExpiry = null;
+    private ?bool $accessDeleted = null;
     private string $storeSemantics;
     private ?RequestSpan $parentSpan = null;
 
@@ -133,6 +134,22 @@ class MutateInOptions
     public function preserveExpiry(bool $shouldPreserve): MutateInOptions
     {
         $this->preserveExpiry = $shouldPreserve;
+        return $this;
+    }
+
+    /**
+     * For internal use only: sets whether to allow accessing XATTRs of a deleted document.
+     *
+     * @internal
+     *
+     * @param bool $accessDeleted whether to access deleted documents
+     *
+     * @return MutateInOptions
+     * @since 4.7.0
+     */
+    public function accessDeleted(bool $accessDeleted): MutateInOptions
+    {
+        $this->accessDeleted = $accessDeleted;
         return $this;
     }
 
@@ -255,6 +272,7 @@ class MutateInOptions
             'expirySeconds' => $options->expirySeconds,
             'expiryTimestamp' => $options->expiryTimestamp,
             'preserveExpiry' => $options->preserveExpiry,
+            'accessDeleted' => $options->accessDeleted,
             'cas' => $options->cas,
             'durabilityLevel' => $options->durabilityLevel,
             'storeSemantics' => $options->storeSemantics,
