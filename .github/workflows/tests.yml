@@ -3,13 +3,17 @@ permissions: {}
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'release-*'
     paths-ignore:
       - 'performer/**'
       - '.github/workflows/fit-performer-*.yml'
       - '.github/workflows/prune-stale-images.yml'
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - 'release-*'
     paths-ignore:
       - 'performer/**'
       - '.github/workflows/fit-performer-*.yml'
