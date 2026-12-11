@@ -1,6 +1,7 @@
 package executor
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -9,7 +10,9 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	"github.com/couchbaselabs/transactions-fit-performer/connections"
 	"github.com/couchbaselabs/transactions-fit-performer/counter"
+	"github.com/couchbaselabs/transactions-fit-performer/observability"
 	"github.com/couchbaselabs/transactions-fit-performer/phpbackend"
 	"github.com/couchbaselabs/transactions-fit-performer/sender"
 	fitStreams "github.com/couchbaselabs/transactions-fit-performer/streams"
@@ -32,10 +35,14 @@ type Executor struct {
 	logger      *logrus.Logger
 	phpClient   *phpbackend.Client
 	connection  phpbackend.ConnectionParams
+	chats       *connections.ChatStore
+	obs         *observability.Provider
+	spans       *observability.SpanRegistry
 }
 
 func NewExecutor(counters *counter.Counters, runID string, streamOwner *fitStreams.StreamOwner,
-	logger *logrus.Logger, phpClient *phpbackend.Client, connection phpbackend.ConnectionParams) *Executor {
+	logger *logrus.Logger, phpClient *phpbackend.Client, connection phpbackend.ConnectionParams,
+	chats *connections.ChatStore, obs *observability.Provider, spans *observability.SpanRegistry) *Executor {
 	return &Executor{
 		counters:    counters,
 		runID:       runID,
@@ -43,6 +50,9 @@ func NewExecutor(counters *counter.Counters, runID string, streamOwner *fitStrea
 		logger:      logger,
 		phpClient:   phpClient,
 		connection:  connection,
+		chats:       chats,
+		obs:         obs,
+		spans:       spans,
 	}
 }
 
@@ -105,6 +115,8 @@ func (e *Executor) performClusterCommand(cmd *sdk.ClusterLevelCommand, returnRes
 	switch op := cmd.Command.(type) {
 	case *sdk.ClusterLevelCommand_WaitUntilReady:
 		return e.performWaitUntilReady(nil, op.WaitUntilReady, returnResult, sender)
+	case *sdk.ClusterLevelCommand_ConversationalQuery:
+		return e.performConversationalQuery(op.ConversationalQuery, returnResult, sender)
 	default:
 		e.sendUnimplemented(fmt.Sprintf("cluster-level %T", op), sender)
 		return false
@@ -364,15 +376,26 @@ func (e *Executor) performScan(cmd *rangescan.Scan, sender sender.ResultSender) 
 		return false
 	}
 
-	result := &run.Result{Initiated: timestamppb.Now()}
-	backendStream, err := e.phpClient.ExecuteStream(phpbackend.ExecuteRequest{
+	req := phpbackend.ExecuteRequest{
 		Connection: e.connection,
 		Op:         "scan",
 		Location:   collectionLocation(cmd.Collection),
 		ScanType:   scanType,
 		Options:    opts,
 		ContentAs:  contentAsToString(cmd.ContentAs),
-	})
+	}
+	var parentSpanID *string
+	if opts != nil {
+		parentSpanID = opts.ParentSpanId
+	}
+	parentCtx, err := e.resolveParentSpan(&req, parentSpanID)
+	if err != nil {
+		e.sendSDKError(err, sender)
+		return false
+	}
+
+	result := &run.Result{Initiated: timestamppb.Now()}
+	backendStream, err := e.phpClient.ExecuteStream(req)
 	if err != nil {
 		e.sendSDKError(err, sender)
 		return false
@@ -387,6 +410,7 @@ func (e *Executor) performScan(cmd *rangescan.Scan, sender sender.ResultSender) 
 	}
 	if !line.Created {
 		_ = backendStream.Close()
+		e.replayStreamObservability(parentCtx, line)
 		if line.Exception != nil {
 			e.sendPHPException(&phpbackend.ExecuteResponse{Exception: line.Exception}, result, sender)
 		} else {
@@ -395,7 +419,13 @@ func (e *Executor) performScan(cmd *rangescan.Scan, sender sender.ResultSender) 
 		return false
 	}
 
-	source := &scanSource{stream: backendStream, streamID: streamID}
+	source := &scanSource{
+		stream:   backendStream,
+		streamID: streamID,
+		replay: func(l *phpbackend.StreamLine) {
+			e.replayStreamObservability(parentCtx, l)
+		},
+	}
 	return e.startStream(newStream(streamID, e.runID, source), cmd.StreamConfig,
 		protoStreams.Type_STREAM_KV_RANGE_SCAN, result, sender)
 }
@@ -543,6 +573,16 @@ func (e *Executor) send(req phpbackend.ExecuteRequest, docLoc *shared.DocLocatio
 
 	req.Connection = e.connection
 
+	parentSpanID := req.ParentSpanId
+	if parentSpanID == nil && req.Options != nil {
+		parentSpanID = req.Options.ParentSpanId
+	}
+	parentCtx, err := e.resolveParentSpan(&req, parentSpanID)
+	if err != nil {
+		e.sendSDKError(err, sender)
+		return nil, nil
+	}
+
 	// Taken before the call: the protocol wants initiation time, even for a timeout.
 	result := &run.Result{Initiated: timestamppb.Now()}
 
@@ -551,6 +591,7 @@ func (e *Executor) send(req phpbackend.ExecuteRequest, docLoc *shared.DocLocatio
 		e.sendSDKError(err, sender)
 		return nil, nil
 	}
+	e.replayObservability(parentCtx, resp)
 	if !resp.OK {
 		e.sendPHPException(resp, result, sender)
 		return nil, nil
@@ -558,6 +599,45 @@ func (e *Executor) send(req phpbackend.ExecuteRequest, docLoc *shared.DocLocatio
 
 	result.ElapsedNanos = resp.ElapsedNanos
 	return resp, result
+}
+
+func (e *Executor) resolveParentSpan(req *phpbackend.ExecuteRequest, parentSpanID *string) (context.Context, error) {
+	if parentSpanID == nil {
+		return context.Background(), nil
+	}
+	if e.spans == nil {
+		return nil, errors.New("parent_span_id was set but span registry is unavailable")
+	}
+	parentCtx, err := e.spans.Context(*parentSpanID)
+	if err != nil {
+		return nil, err
+	}
+	req.HasParentSpan = true
+	return parentCtx, nil
+}
+
+func (e *Executor) replayObservability(parentCtx context.Context, resp *phpbackend.ExecuteResponse) {
+	if e.obs == nil || resp == nil {
+		return
+	}
+	if len(resp.Spans) > 0 {
+		e.obs.ReplaySpans(parentCtx, resp.Spans)
+	}
+	if len(resp.Metrics) > 0 {
+		e.obs.ReplayMetrics(context.Background(), resp.Metrics)
+	}
+}
+
+func (e *Executor) replayStreamObservability(parentCtx context.Context, line *phpbackend.StreamLine) {
+	if e.obs == nil || line == nil {
+		return
+	}
+	if len(line.Spans) > 0 {
+		e.obs.ReplaySpans(parentCtx, line.Spans)
+	}
+	if len(line.Metrics) > 0 {
+		e.obs.ReplayMetrics(context.Background(), line.Metrics)
+	}
 }
 
 func (e *Executor) makeSuccessResult() *run.Result_Sdk {

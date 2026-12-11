@@ -5,11 +5,13 @@ declare(strict_types=1);
 require_once __DIR__ . '/../vendor/autoload.php';
 
 require_once __DIR__ . '/../lib/cluster.php';
+require_once __DIR__ . '/../lib/observability.php';
 require_once __DIR__ . '/../lib/options.php';
 require_once __DIR__ . '/../lib/content.php';
 require_once __DIR__ . '/../lib/errors.php';
 require_once __DIR__ . '/../lib/subdoc.php';
 require_once __DIR__ . '/../lib/scan.php';
+require_once __DIR__ . '/../lib/conversational_query.php';
 
 use Couchbase\ClusterInterface;
 use Couchbase\CollectionInterface;
@@ -72,24 +74,51 @@ function handleConnectionClose(array $body): array
 
 function handleExecute(array $body): array
 {
-    $cluster = connectCluster($body['connection']);
+    $tracer = null;
+    $meter = null;
+    $cluster = connectCluster($body['connection'], $tracer, $meter);
+    $parentSpan = ($tracer !== null && !empty($body['hasParentSpan'])) ? PerformerSpan::externalRoot() : null;
 
     // Stays 0 if the op fails before reaching the SDK.
     $elapsedNanos = 0;
+    $updatedHandleJson = null;
 
     try {
         if ($body['op'] === 'wait_until_ready') {
             $result = performWaitUntilReady($cluster, $body, $elapsedNanos);
+        } elseif (isConversationalOp($body['op'])) {
+            $result = performConversationalOperation($cluster, $body, $elapsedNanos, $updatedHandleJson, $parentSpan);
         } else {
             $loc = $body['location'];
             $collection = $cluster->bucket($loc['bucket'])->scope($loc['scope'])->collection($loc['collection']);
-            $result = performOperation($collection, $body, $elapsedNanos);
+            $result = performOperation($collection, $body, $elapsedNanos, $parentSpan);
         }
     } catch (\Throwable $e) {
-        return ['ok' => false, 'elapsedNanos' => $elapsedNanos] + exceptionToWire($e);
+        $errResp = ['ok' => false, 'elapsedNanos' => $elapsedNanos] + exceptionToWire($e);
+        if ($updatedHandleJson !== null) {
+            $errResp['conversational'] = ['handleJson' => $updatedHandleJson];
+        }
+        return attachObservability($errResp, $tracer, $meter);
     }
 
-    return ['ok' => true, 'elapsedNanos' => $elapsedNanos] + $result;
+    return attachObservability(['ok' => true, 'elapsedNanos' => $elapsedNanos] + $result, $tracer, $meter);
+}
+
+function attachObservability(array $resp, ?PerformerTracer $tracer, ?PerformerMeter $meter): array
+{
+    if ($tracer !== null) {
+        $spans = $tracer->exportSpans();
+        if (count($spans) > 0) {
+            $resp['spans'] = $spans;
+        }
+    }
+    if ($meter !== null) {
+        $metrics = $meter->exportMetrics();
+        if (count($metrics) > 0) {
+            $resp['metrics'] = $metrics;
+        }
+    }
+    return $resp;
 }
 
 function performWaitUntilReady(ClusterInterface $cluster, array $body, int &$elapsedNanos): array
@@ -115,11 +144,23 @@ function handleExecuteStream(array $body): void
         throw new \RuntimeException("op {$body['op']} is not a streaming operation");
     }
 
-    $cluster = connectCluster($body['connection']);
-    $loc = $body['location'];
-    $collection = $cluster->bucket($loc['bucket'])->scope($loc['scope'])->collection($loc['collection']);
+    $tracer = null;
+    $meter = null;
+    try {
+        $cluster = connectCluster($body['connection'], $tracer, $meter);
+        $parentSpan = ($tracer !== null && !empty($body['hasParentSpan'])) ? PerformerSpan::externalRoot() : null;
+        $loc = $body['location'];
+        $collection = $cluster->bucket($loc['bucket'])->scope($loc['scope'])->collection($loc['collection']);
 
-    $results = $collection->scan(scanType($body['scanType']), scanOptions($body['options'] ?? []));
+        $opts = $body['options'] ?? [];
+        if ($parentSpan !== null) {
+            $opts['_parentSpan'] = $parentSpan;
+        }
+        $results = $collection->scan(scanType($body['scanType']), scanOptions($opts));
+    } catch (\Throwable $e) {
+        echo encodeResponse(attachObservability(['ok' => false] + exceptionToWire($e), $tracer, $meter));
+        return;
+    }
 
     header('Content-Type: application/x-ndjson');
     while (ob_get_level() > 0) {
@@ -141,11 +182,11 @@ function handleExecuteStream(array $body): void
             flush();
         }
     } catch (\Throwable $e) {
-        writeStreamLine(['error' => exceptionToWire($e)['exception']]);
+        writeStreamLine(attachObservability(['error' => exceptionToWire($e)['exception']], $tracer, $meter));
         return;
     }
 
-    writeStreamLine(['complete' => true]);
+    writeStreamLine(attachObservability(['complete' => true], $tracer, $meter));
 }
 
 function writeStreamLine(array $line): void
@@ -161,10 +202,17 @@ function encodeResponse(array $response): string
 }
 
 // Arguments are built before timed() and results shaped after it, so elapsedNanos brackets only the SDK call.
-function performOperation(CollectionInterface $collection, array $body, ?int &$elapsedNanos): array
-{
+function performOperation(
+    CollectionInterface $collection,
+    array $body,
+    ?int &$elapsedNanos,
+    ?\Couchbase\RequestSpan $parentSpan = null
+): array {
     $id = $body['location']['id'];
     $opts = $body['options'] ?? [];
+    if ($parentSpan !== null) {
+        $opts['_parentSpan'] = $parentSpan;
+    }
 
     switch ($body['op']) {
         case 'get':

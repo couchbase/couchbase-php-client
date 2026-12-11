@@ -26,6 +26,7 @@ use Couchbase\AnalyticsResult;
 use Couchbase\Authenticator;
 use Couchbase\ClusterInterface;
 use Couchbase\ClusterOptions;
+use Couchbase\ConversationalQueryInterface;
 use Couchbase\Exception\FeatureNotAvailableException;
 use Couchbase\Exception\InvalidArgumentException;
 use Couchbase\Exception\UnsupportedOperationException;
@@ -85,6 +86,14 @@ class Cluster implements ClusterInterface
         );
         $finalArray = QueryResponseConverter::convertQueryResult($response);
         return new QueryResult($finalArray, QueryOptions::getTranscoder($options));
+    }
+
+    /**
+     * @throws FeatureNotAvailableException
+     */
+    public function conversationalQuery(): ConversationalQueryInterface
+    {
+        throw new FeatureNotAvailableException("Conversational query is not supported with the couchbase2 scheme");
     }
 
     public function analyticsQuery(string $statement, ?AnalyticsOptions $options = null): AnalyticsResult

@@ -11,6 +11,30 @@ type ConnectionParams struct {
 	Auth Authenticator `json:"auth"`
 
 	Config *ClusterConfig `json:"clusterConfig,omitempty"`
+
+	Observability *ObservabilityParams `json:"observability,omitempty"`
+}
+
+type ObservabilityParams struct {
+	RecordSpans   bool `json:"recordSpans,omitempty"`
+	RecordMetrics bool `json:"recordMetrics,omitempty"`
+	UseNoopTracer bool `json:"useNoopTracer,omitempty"`
+}
+
+type RecordedSpan struct {
+	Id                  int                    `json:"id"`
+	ParentId            *int                   `json:"parentId,omitempty"`
+	Name                string                 `json:"name"`
+	StartTimestampNanos int64                  `json:"startTimestampNanos"`
+	EndTimestampNanos   *int64                 `json:"endTimestampNanos,omitempty"`
+	Tags                map[string]interface{} `json:"tags,omitempty"`
+	Status              string                 `json:"status,omitempty"`
+}
+
+type RecordedMetric struct {
+	Name  string            `json:"name"`
+	Tags  map[string]string `json:"tags,omitempty"`
+	Value int64             `json:"value"`
 }
 
 type Authenticator struct {
@@ -143,6 +167,8 @@ type Options struct {
 
 	DesiredState *string  `json:"desiredState,omitempty"`
 	ServiceTypes []string `json:"serviceTypes,omitempty"`
+
+	ParentSpanId *string `json:"-"`
 }
 
 // ScanType lifts the protocol's RangeScan.doc_id_prefix out into its own Prefix case.
@@ -190,6 +216,9 @@ type StreamLine struct {
 
 	// Explicit so a truncated body isn't mistaken for completion.
 	Complete bool `json:"complete,omitempty"`
+
+	Spans   []RecordedSpan   `json:"spans,omitempty"`
+	Metrics []RecordedMetric `json:"metrics,omitempty"`
 
 	// Only on a failure before the stream exists.
 	OK        *bool      `json:"ok,omitempty"`
@@ -270,6 +299,114 @@ type ExecuteRequest struct {
 	LookupSpecs []LookupSpec   `json:"lookupSpecs,omitempty"`
 
 	ScanType *ScanType `json:"scanType,omitempty"`
+
+	Conversational *ConversationalRequest `json:"conversational,omitempty"`
+
+	HasParentSpan bool    `json:"hasParentSpan,omitempty"`
+	ParentSpanId  *string `json:"-"`
+}
+
+type ConversationalKeyspace struct {
+	BucketName     string `json:"bucketName"`
+	ScopeName      string `json:"scopeName"`
+	CollectionName string `json:"collectionName"`
+}
+
+type ConversationalModelOptions struct {
+	Provider         *string           `json:"provider,omitempty"`
+	Name             *string           `json:"name,omitempty"`
+	Endpoint         *string           `json:"endpoint,omitempty"`
+	OutputTokenLimit *int64            `json:"outputTokenLimit,omitempty"`
+	Moderation       *bool             `json:"moderation,omitempty"`
+	Raw              map[string]string `json:"raw,omitempty"`
+}
+
+type ConversationalModelCredential struct {
+	Type           string `json:"type"` // "capella" | "credentialStore" | "apiKey"
+	Email          string `json:"email,omitempty"`
+	Password       string `json:"password,omitempty"`
+	OrganizationId string `json:"organizationId,omitempty"`
+	CredentialName string `json:"credentialName,omitempty"`
+	Key            string `json:"key,omitempty"`
+}
+
+type ConversationalChatState struct {
+	HandleJson string                         `json:"handleJson"`
+	Model      *ConversationalModelOptions    `json:"model,omitempty"`
+	Credential *ConversationalModelCredential `json:"credential,omitempty"`
+	Closed     bool                           `json:"closed,omitempty"`
+}
+
+type ConversationalRequest struct {
+	Prompt                  *string                        `json:"prompt,omitempty"`
+	Keyspaces               []ConversationalKeyspace       `json:"keyspaces,omitempty"`
+	HandleJson              *string                        `json:"handleJson,omitempty"`
+	ChatState               *ConversationalChatState       `json:"chatState,omitempty"`
+	Model                   *ConversationalModelOptions    `json:"model,omitempty"`
+	Credential              *ConversationalModelCredential `json:"credential,omitempty"`
+	Hint                    *string                        `json:"hint,omitempty"`
+	Execute                 *bool                          `json:"execute,omitempty"`
+	Output                  *string                        `json:"output,omitempty"`
+	UseKnowledge            *bool                          `json:"useKnowledge,omitempty"`
+	ScanConsistency         *string                        `json:"scanConsistency,omitempty"`
+	ConsistentWith          []MutationToken                `json:"consistentWith,omitempty"`
+	ScanWaitMillis          *int32                         `json:"scanWaitMillis,omitempty"`
+	UseReplica              *bool                          `json:"useReplica,omitempty"`
+	ClientContextId         *string                        `json:"clientContextId,omitempty"`
+	Metrics                 *bool                          `json:"metrics,omitempty"`
+	Profile                 *string                        `json:"profile,omitempty"`
+	TimeoutMillis           *int64                         `json:"timeoutMillis,omitempty"`
+	RawParameters           map[string]string              `json:"rawParameters,omitempty"`
+	InactivityTimeoutMillis *int64                         `json:"inactivityTimeoutMillis,omitempty"`
+	Summarize               *bool                          `json:"summarize,omitempty"`
+}
+
+type ConversationalTokenUsage struct {
+	PromptTokens     *int64 `json:"promptTokens,omitempty"`
+	CompletionTokens *int64 `json:"completionTokens,omitempty"`
+	TotalTokens      *int64 `json:"totalTokens,omitempty"`
+}
+
+type ConversationalWarning struct {
+	Code    int32  `json:"code"`
+	Message string `json:"message"`
+}
+
+type ConversationalMetrics struct {
+	ElapsedTimeMillis   int64  `json:"elapsedTime"`
+	ExecutionTimeMillis int64  `json:"executionTime"`
+	SortCount           uint64 `json:"sortCount"`
+	ResultCount         uint64 `json:"resultCount"`
+	ResultSize          uint64 `json:"resultSize"`
+	MutationCount       uint64 `json:"mutationCount"`
+	ErrorCount          uint64 `json:"errorCount"`
+	WarningCount        uint64 `json:"warningCount"`
+}
+
+type ConversationalMetaData struct {
+	RequestId                     string                    `json:"requestId"`
+	ClientContextId               string                    `json:"clientContextId"`
+	Status                        string                    `json:"status"`
+	Warnings                      []ConversationalWarning   `json:"warnings,omitempty"`
+	Metrics                       *ConversationalMetrics    `json:"metrics,omitempty"`
+	Profile                       *string                   `json:"profile,omitempty"`
+	RequestTokens                 *ConversationalTokenUsage `json:"requestTokens,omitempty"`
+	ChatTokens                    *ConversationalTokenUsage `json:"chatTokens,omitempty"`
+	NaturalLanguageProcessingTime *int64                    `json:"naturalLanguageProcessingTime,omitempty"`
+	GeneratedStatementExecuted    *bool                     `json:"generatedStatementExecuted,omitempty"`
+}
+
+type ConversationalQueryResult struct {
+	Rows               []ContentPayload       `json:"rows,omitempty"`
+	GeneratedStatement *string                `json:"generatedStatement,omitempty"`
+	MetaData           ConversationalMetaData `json:"metaData"`
+}
+
+type ConversationalResponse struct {
+	QueryResult *ConversationalQueryResult `json:"queryResult,omitempty"`
+	HandleJson  *string                    `json:"handleJson,omitempty"`
+	MetaData    *ConversationalMetaData    `json:"metaData,omitempty"`
+	Closed      bool                       `json:"closed,omitempty"`
 }
 
 // Exception identifies the PHP exception class; mapping to protocol error types is in executor/exceptions.go.
@@ -324,6 +461,11 @@ type ExecuteResponse struct {
 
 	LookupResults  []LookupSpecResult    `json:"lookupResults,omitempty"`
 	LookupReplicas []LookupReplicaResult `json:"lookupReplicas,omitempty"`
+
+	Conversational *ConversationalResponse `json:"conversational,omitempty"`
+
+	Spans   []RecordedSpan   `json:"spans,omitempty"`
+	Metrics []RecordedMetric `json:"metrics,omitempty"`
 
 	Exception *Exception `json:"exception,omitempty"`
 }

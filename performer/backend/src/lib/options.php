@@ -35,6 +35,13 @@ use Couchbase\UpsertOptions;
 use Couchbase\WaitUntilReadyOptions;
 
 
+function applyParentSpan(object $options, array $o): void
+{
+    if (isset($o['_parentSpan']) && method_exists($options, 'parentSpan')) {
+        $options->parentSpan($o['_parentSpan']);
+    }
+}
+
 function getOptions(array $o): GetOptions
 {
     $options = new GetOptions();
@@ -49,6 +56,7 @@ function getOptions(array $o): GetOptions
         $options->project($o['projections']);
     }
     $options->transcoder(readTranscoder($o));
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -72,6 +80,7 @@ function insertOptions(array $o): ?InsertOptions
     if (isset($o['transcoder'])) {
         $options->transcoder(transcoder($o['transcoder']));
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -98,6 +107,7 @@ function upsertOptions(array $o): ?UpsertOptions
     if (isset($o['transcoder'])) {
         $options->transcoder(transcoder($o['transcoder']));
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -127,6 +137,7 @@ function replaceOptions(array $o): ?ReplaceOptions
     if (isset($o['transcoder'])) {
         $options->transcoder(transcoder($o['transcoder']));
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -147,6 +158,7 @@ function appendOptions(array $o): ?AppendOptions
     if (isset($o['durability'])) {
         $options->durabilityLevel(durabilityLevel($o['durability']));
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -167,6 +179,7 @@ function prependOptions(array $o): ?PrependOptions
     if (isset($o['durability'])) {
         $options->durabilityLevel(durabilityLevel($o['durability']));
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -212,6 +225,7 @@ function applyCounterOptions(IncrementOptions|DecrementOptions $options, array $
     if (isset($o['durability'])) {
         $options->durabilityLevel(durabilityLevel($o['durability']));
     }
+    applyParentSpan($options, $o);
 }
 
 function lookupInOptions(array $o): LookupInOptions
@@ -224,6 +238,7 @@ function lookupInOptions(array $o): LookupInOptions
     if (isset($o['accessDeleted'])) {
         $options->accessDeleted($o['accessDeleted']);
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -238,6 +253,7 @@ function lookupInAllReplicasOptions(array $o): LookupInAllReplicasOptions
     if (isset($o['readPreference'])) {
         $options->readPreference(readPreference($o['readPreference']));
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -252,6 +268,7 @@ function lookupInAnyReplicaOptions(array $o): LookupInAnyReplicaOptions
     if (isset($o['readPreference'])) {
         $options->readPreference(readPreference($o['readPreference']));
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -288,6 +305,7 @@ function mutateInOptions(array $o): ?MutateInOptions
     if (isset($o['storeSemantics'])) {
         $options->storeSemantics(storeSemantics($o['storeSemantics']));
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -309,6 +327,7 @@ function getAndLockOptions(array $o): GetAndLockOptions
         $options->timeout($o['timeoutMillis']);
     }
     $options->transcoder(readTranscoder($o));
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -320,6 +339,7 @@ function getAndTouchOptions(array $o): GetAndTouchOptions
         $options->timeout($o['timeoutMillis']);
     }
     $options->transcoder(readTranscoder($o));
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -334,6 +354,7 @@ function getAllReplicasOptions(array $o): GetAllReplicasOptions
     if (isset($o['readPreference'])) {
         $options->readPreference(readPreference($o['readPreference']));
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -348,6 +369,7 @@ function getAnyReplicaOptions(array $o): GetAnyReplicaOptions
     if (isset($o['readPreference'])) {
         $options->readPreference(readPreference($o['readPreference']));
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -362,6 +384,7 @@ function touchOptions(array $o): ?TouchOptions
     if (isset($o['timeoutMillis'])) {
         $options->timeout($o['timeoutMillis']);
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -376,6 +399,7 @@ function unlockOptions(array $o): ?UnlockOptions
     if (isset($o['timeoutMillis'])) {
         $options->timeout($o['timeoutMillis']);
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -390,6 +414,7 @@ function existsOptions(array $o): ?ExistsOptions
     if (isset($o['timeoutMillis'])) {
         $options->timeout($o['timeoutMillis']);
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }
@@ -410,6 +435,7 @@ function removeOptions(array $o): ?RemoveOptions
     if (isset($o['cas'])) {
         $options->cas($o['cas']);
     }
+    applyParentSpan($options, $o);
 
     return $options;
 }
