@@ -47,7 +47,7 @@ reports. Then:
 ## Running
 
 ```sh
-./run-native.sh                          # PHP_MAX_PERSISTENT=0 for the fault-injection proxy tests
+./run-native.sh
 ```
 
 | Env var | Default | |
@@ -55,7 +55,7 @@ reports. Then:
 | `PERFORMER_PORT` | 8060 | |
 | `BACKEND_PORT` | 8000 | |
 | `PHP_CLI_SERVER_WORKERS` | 64 | backend concurrency; keep ≥ driver concurrency, ≤ 128 |
-| `PHP_MAX_PERSISTENT` | unset | `0` disables the SDK connection cache (slower ops) |
+| `PHP_MAX_PERSISTENT` | 4 | `couchbase.max_persistent` per worker; `0` disables caching |
 | `PROXY_BIN` | unset | prebuilt proxy instead of `go build` |
 
 Run natively for local testing: a containerised performer can't reliably reach the driver's
@@ -74,6 +74,3 @@ The PHP tier can be poked directly with `POST :8000/execute`.
 
 - Not implemented: transactions, `SpanCreate`/`SpanFinish`, cluster/bucket/scope commands (query,
   search, analytics, management), reads from a specific replica
-- The SDK's connection cache keys only on connstr, auth and tracing (PCBC-1056), so connections
-  differing only in `ClusterConfig` are shared, and the fault-injection proxy tests can get a dead
-  cached connection. Use `PHP_MAX_PERSISTENT=0` for those.
