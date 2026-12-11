@@ -84,6 +84,15 @@ var couchbaseExceptionTypes = map[string]shared.CouchbaseExceptionType{
 	"BucketExistsException":       shared.CouchbaseExceptionType_SDK_BUCKET_EXISTS_EXCEPTION,
 	"UserExistsException":         shared.CouchbaseExceptionType_SDK_USER_EXISTS_EXCEPTION,
 	"BucketNotFlushableException": shared.CouchbaseExceptionType_SDK_BUCKET_NOT_FLUSHABLE_EXCEPTION,
+
+	// Eventing
+	"EventingFunctionNotFoundException":           shared.CouchbaseExceptionType_SDK_EVENTING_FUNCTION_NOT_FOUND_EXCEPTION,
+	"EventingFunctionNotDeployedException":        shared.CouchbaseExceptionType_SDK_EVENTING_FUNCTION_NOT_DEPLOYED_EXCEPTION,
+	"EventingFunctionCompilationFailureException": shared.CouchbaseExceptionType_SDK_EVENTING_FUNCTION_COMPILATION_FAILURE_EXCEPTION,
+	"EventingFunctionIdenticalKeyspaceException":  shared.CouchbaseExceptionType_SDK_EVENTING_FUNCTION_IDENTICAL_KEYSPACE_EXCEPTION,
+	"EventingFunctionNotBootstrappedException":    shared.CouchbaseExceptionType_SDK_EVENTING_FUNCTION_NOT_BOOTSTRAPPED_EXCEPTION,
+	"EventingFunctionDeployedException":           shared.CouchbaseExceptionType_SDK_EVENTING_FUNCTION_DEPLOYED_EXCEPTION,
+	"EventingFunctionPausedException":             shared.CouchbaseExceptionType_SDK_EVENTING_FUNCTION_PAUSED_EXCEPTION,
 }
 
 // performerException reports a performer-side failure, distinct from any SDK error.

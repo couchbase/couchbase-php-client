@@ -204,6 +204,16 @@ class ServerVersion
         return $this->isCheshireCat() || $this->isNeo();
     }
 
+    public function supportsScopedEventingFunctions(): bool
+    {
+        return $this->isNeo();
+    }
+
+    public function doesNotReturnErrorWhenEventingFunctionIsAlreadyInDesiredState(): bool
+    {
+        return $this->major == 8 && $this->minor == 0 && $this->micro == 0;
+    }
+
     public function supportsAnalyticsLinks(): bool
     {
         return $this->is66() || $this->isCheshireCat() || $this->isNeo();

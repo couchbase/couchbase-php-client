@@ -260,11 +260,14 @@ type ExecuteRequest struct {
 	Options    *Options         `json:"options,omitempty"`
 
 	// Positional SDK arguments, not options.
-	LockSeconds   *int32  `json:"lockSeconds,omitempty"`
-	Expiry        *Expiry `json:"expiry,omitempty"`
-	Cas           *string `json:"cas,omitempty"`
-	BucketName    *string `json:"bucketName,omitempty"`
-	TimeoutMillis *int32  `json:"timeoutMillis,omitempty"`
+	LockSeconds      *int32            `json:"lockSeconds,omitempty"`
+	Expiry           *Expiry           `json:"expiry,omitempty"`
+	Cas              *string           `json:"cas,omitempty"`
+	BucketName       *string           `json:"bucketName,omitempty"`
+	ScopeName        *string           `json:"scopeName,omitempty"`
+	TimeoutMillis    *int32            `json:"timeoutMillis,omitempty"`
+	FunctionName     *string           `json:"functionName,omitempty"`
+	EventingFunction *EventingFunction `json:"eventingFunction,omitempty"`
 
 	Specs       []MutateInSpec `json:"specs,omitempty"`
 	LookupSpecs []LookupSpec   `json:"lookupSpecs,omitempty"`
@@ -325,7 +328,104 @@ type ExecuteResponse struct {
 	LookupResults  []LookupSpecResult    `json:"lookupResults,omitempty"`
 	LookupReplicas []LookupReplicaResult `json:"lookupReplicas,omitempty"`
 
+	EventingFunction  *EventingFunction  `json:"eventingFunction,omitempty"`
+	EventingFunctions []EventingFunction `json:"eventingFunctions,omitempty"`
+	EventingStatus    *EventingStatus    `json:"eventingStatus,omitempty"`
+
 	Exception *Exception `json:"exception,omitempty"`
+}
+
+type EventingKeyspace struct {
+	Bucket     string  `json:"bucket"`
+	Scope      *string `json:"scope,omitempty"`
+	Collection *string `json:"collection,omitempty"`
+}
+
+type EventingBucketBinding struct {
+	Alias  string           `json:"alias"`
+	Name   EventingKeyspace `json:"name"`
+	Access string           `json:"access"`
+}
+
+type EventingConstantBinding struct {
+	Alias   string `json:"alias"`
+	Literal string `json:"literal"`
+}
+
+type EventingUrlAuth struct {
+	Kind     string  `json:"kind"` // "no_auth" | "basic" | "digest" | "bearer"
+	Username *string `json:"username,omitempty"`
+	Password *string `json:"password,omitempty"`
+	Key      *string `json:"key,omitempty"`
+}
+
+type EventingUrlBinding struct {
+	Alias                  string          `json:"alias"`
+	Hostname               string          `json:"hostname"`
+	AllowCookies           bool            `json:"allowCookies"`
+	ValidateSslCertificate bool            `json:"validateSslCertificate"`
+	Auth                   EventingUrlAuth `json:"auth"`
+}
+
+type EventingFunctionSettings struct {
+	AppLogDir              *string  `json:"appLogDir,omitempty"`
+	AppLogMaxFiles         *int64   `json:"appLogMaxFiles,omitempty"`
+	AppLogMaxSize          *int64   `json:"appLogMaxSize,omitempty"`
+	BucketCacheAge         *int64   `json:"bucketCacheAge,omitempty"`
+	BucketCacheSize        *int64   `json:"bucketCacheSize,omitempty"`
+	CheckpointIntervalSecs *int64   `json:"checkpointIntervalSecs,omitempty"`
+	CppWorkerThreadCount   *int64   `json:"cppWorkerThreadCount,omitempty"`
+	CurlMaxAllowedRespSize *int64   `json:"curlMaxAllowedRespSize,omitempty"`
+	DcpStreamBoundary      *string  `json:"dcpStreamBoundary,omitempty"`
+	DeploymentStatus       *string  `json:"deploymentStatus,omitempty"`
+	Description            *string  `json:"description,omitempty"`
+	EnableAppLogRotation   *bool    `json:"enableAppLogRotation,omitempty"`
+	ExecutionTimeoutSecs   *int64   `json:"executionTimeoutSecs,omitempty"`
+	HandlerFooters         []string `json:"handlerFooters,omitempty"`
+	HandlerHeaders         []string `json:"handlerHeaders,omitempty"`
+	LanguageCompatibility  *string  `json:"languageCompatibility,omitempty"`
+	LcbInstCapacity        *int64   `json:"lcbInstCapacity,omitempty"`
+	LcbRetryCount          *int64   `json:"lcbRetryCount,omitempty"`
+	LcbTimeoutSecs         *int64   `json:"lcbTimeoutSecs,omitempty"`
+	LogLevel               *string  `json:"logLevel,omitempty"`
+	NumTimerPartitions     *int64   `json:"numTimerPartitions,omitempty"`
+	ProcessingStatus       *string  `json:"processingStatus,omitempty"`
+	QueryConsistency       *string  `json:"queryConsistency,omitempty"`
+	QueryPrepareAll        *bool    `json:"queryPrepareAll,omitempty"`
+	SockBatchSize          *int64   `json:"sockBatchSize,omitempty"`
+	TickDurationMillis     *int64   `json:"tickDurationMillis,omitempty"`
+	TimerContextSize       *int64   `json:"timerContextSize,omitempty"`
+	UserPrefix             *string  `json:"userPrefix,omitempty"`
+	WorkerCount            *int64   `json:"workerCount,omitempty"`
+}
+
+type EventingFunction struct {
+	Name               string                    `json:"name"`
+	Code               string                    `json:"code"`
+	MetadataKeyspace   EventingKeyspace          `json:"metadataKeyspace"`
+	SourceKeyspace     EventingKeyspace          `json:"sourceKeyspace"`
+	Version            *string                   `json:"version,omitempty"`
+	EnforceSchema      *bool                     `json:"enforceSchema,omitempty"`
+	HandlerUuid        *int64                    `json:"handlerUuid,omitempty"`
+	FunctionInstanceId *string                   `json:"functionInstanceId,omitempty"`
+	BucketBindings     []EventingBucketBinding   `json:"bucketBindings,omitempty"`
+	UrlBindings        []EventingUrlBinding      `json:"urlBindings,omitempty"`
+	ConstantBindings   []EventingConstantBinding `json:"constantBindings,omitempty"`
+	Settings           *EventingFunctionSettings `json:"settings,omitempty"`
+}
+
+type EventingFunctionState struct {
+	Name                  string `json:"name"`
+	Status                string `json:"status"`
+	NumBootstrappingNodes int32  `json:"numBootstrappingNodes"`
+	NumDeployedNodes      int32  `json:"numDeployedNodes"`
+	DeploymentStatus      string `json:"deploymentStatus"`
+	ProcessingStatus      string `json:"processingStatus"`
+}
+
+type EventingStatus struct {
+	NumEventingNodes int32                   `json:"numEventingNodes"`
+	Functions        []EventingFunctionState `json:"functions"`
 }
 
 type ReplicaResult struct {

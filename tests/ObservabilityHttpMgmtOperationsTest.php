@@ -30,11 +30,13 @@ use Couchbase\Management\CreateCollectionOptions;
 use Couchbase\Management\DropCollectionOptions;
 use Couchbase\Management\DropGroupOptions;
 use Couchbase\Management\DropScopeOptions;
+use Couchbase\Management\GetAllFunctionsOptions;
 use Couchbase\Management\GetAllQueryIndexesOptions;
 use Couchbase\Management\GetAllScopesOptions;
 use Couchbase\Management\GetAllSearchIndexesOptions;
 use Couchbase\Management\GetAllUsersOptions;
 use Couchbase\Management\WatchQueryIndexesOptions;
+use Couchbase\ServiceType;
 
 class ObservabilityHttpMgmtOperationsTest extends Helpers\CouchbaseObservabilityTestCase
 {
@@ -222,5 +224,58 @@ class ObservabilityHttpMgmtOperationsTest extends Helpers\CouchbaseObservability
         $getAllIndexesSpan = $this->tracer()->getSpans(null, $this->parentSpan())[0];
         $this->assertHttpOperationSpan($getAllIndexesSpan, "manager_search_get_all_indexes", "search", $this->parentSpan(), self::env()->bucketName(), "_default");
         $this->assertOperationMetrics(1, "manager_search_get_all_indexes", "search", self::env()->bucketName(), "_default");
+    }
+
+    public function testGetAllEventingFunctions()
+    {
+        $this->skipIfCaves();
+        $this->skipIfProtostellar();
+        $this->skipIfUnsupported($this->version()->supportsEventingFunctions());
+
+        $cluster = $this->connectCluster();
+        $ping = $cluster->ping([ServiceType::EVENTING]);
+        if (empty($ping['services']['eventing'])) {
+            $this->markTestSkipped("Eventing service is not available on this cluster");
+        }
+
+        $manager = $cluster->eventingFunctions();
+        $manager->getAllFunctions(GetAllFunctionsOptions::build()->parentSpan($this->parentSpan()));
+
+        $span = $this->tracer()->getSpans(null, $this->parentSpan())[0];
+        $this->assertHttpOperationSpan($span, "manager_eventing_get_all_functions", "eventing", $this->parentSpan());
+        $this->assertOperationMetrics(1, "manager_eventing_get_all_functions", "eventing");
+    }
+
+    public function testGetAllEventingFunctionsScope()
+    {
+        $this->skipIfCaves();
+        $this->skipIfProtostellar();
+        $this->skipIfUnsupported($this->version()->supportsScopedEventingFunctions());
+
+        $cluster = $this->connectCluster();
+        $ping = $cluster->ping([ServiceType::EVENTING]);
+        if (empty($ping['services']['eventing'])) {
+            $this->markTestSkipped("Eventing service is not available on this cluster");
+        }
+
+        $manager = $cluster->bucket(self::env()->bucketName())->defaultScope()->eventingFunctions();
+        $manager->getAllFunctions(GetAllFunctionsOptions::build()->parentSpan($this->parentSpan()));
+
+        $span = $this->tracer()->getSpans(null, $this->parentSpan())[0];
+        $this->assertHttpOperationSpan(
+            $span,
+            "manager_eventing_get_all_functions",
+            "eventing",
+            $this->parentSpan(),
+            self::env()->bucketName(),
+            "_default"
+        );
+        $this->assertOperationMetrics(
+            1,
+            "manager_eventing_get_all_functions",
+            "eventing",
+            self::env()->bucketName(),
+            "_default"
+        );
     }
 }

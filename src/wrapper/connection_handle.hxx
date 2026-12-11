@@ -839,6 +839,55 @@ public:
   auto analytics_get_all_links(zval* return_value, zval* spans, const zval* options)
     -> core_error_info;
 
+  COUCHBASE_API
+  auto eventing_upsert_function(zval* return_value,
+                                zval* spans,
+                                const zval* function,
+                                const zval* options) -> core_error_info;
+
+  COUCHBASE_API
+  auto eventing_drop_function(zval* return_value,
+                              zval* spans,
+                              const zend_string* name,
+                              const zval* options) -> core_error_info;
+
+  COUCHBASE_API
+  auto eventing_deploy_function(zval* return_value,
+                                zval* spans,
+                                const zend_string* name,
+                                const zval* options) -> core_error_info;
+
+  COUCHBASE_API
+  auto eventing_undeploy_function(zval* return_value,
+                                  zval* spans,
+                                  const zend_string* name,
+                                  const zval* options) -> core_error_info;
+
+  COUCHBASE_API
+  auto eventing_pause_function(zval* return_value,
+                               zval* spans,
+                               const zend_string* name,
+                               const zval* options) -> core_error_info;
+
+  COUCHBASE_API
+  auto eventing_resume_function(zval* return_value,
+                                zval* spans,
+                                const zend_string* name,
+                                const zval* options) -> core_error_info;
+
+  COUCHBASE_API
+  auto eventing_get_function(zval* return_value,
+                             zval* spans,
+                             const zend_string* name,
+                             const zval* options) -> core_error_info;
+
+  COUCHBASE_API
+  auto eventing_get_all_functions(zval* return_value, zval* spans, const zval* options)
+    -> core_error_info;
+
+  COUCHBASE_API
+  auto eventing_get_status(zval* return_value, zval* spans, const zval* options) -> core_error_info;
+
 private:
   class impl;
 

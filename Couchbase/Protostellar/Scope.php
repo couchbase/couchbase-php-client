@@ -24,6 +24,8 @@ namespace Couchbase\Protostellar;
 use Couchbase\AnalyticsOptions;
 use Couchbase\AnalyticsResult;
 use Couchbase\Exception\InvalidArgumentException;
+use Couchbase\Exception\UnsupportedOperationException;
+use Couchbase\Management\ScopeEventingFunctionManagerInterface;
 use Couchbase\Protostellar\Internal\Analytics\AnalyticsResponseConverter;
 use Couchbase\Protostellar\Internal\Client;
 use Couchbase\Protostellar\Internal\Query\QueryResponseConverter;
@@ -94,5 +96,10 @@ class Scope implements ScopeInterface
         );
         $finalArray = AnalyticsResponseConverter::convertAnalyticsResult($response);
         return new AnalyticsResult($finalArray, AnalyticsOptions::getTranscoder($options));
+    }
+
+    public function eventingFunctions(): ScopeEventingFunctionManagerInterface
+    {
+        throw new UnsupportedOperationException("Eventing function management is not supported with the couchbase2 scheme yet");
     }
 }

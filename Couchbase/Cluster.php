@@ -27,6 +27,7 @@ use Couchbase\Exception\TimeoutException;
 use Couchbase\Exception\UnsupportedOperationException;
 use Couchbase\Management\AnalyticsIndexManager;
 use Couchbase\Management\BucketManager;
+use Couchbase\Management\EventingFunctionManager;
 use Couchbase\Management\QueryIndexManager;
 use Couchbase\Management\SearchIndexManager;
 use Couchbase\Management\User;
@@ -427,6 +428,17 @@ class Cluster implements ClusterInterface
     public function searchIndexes(): SearchIndexManager
     {
         return new SearchIndexManager($this->core, $this->observability);
+    }
+
+    /**
+     * Creates a new manager object for managing cluster-level Eventing functions.
+     *
+     * @return EventingFunctionManager
+     * @since 4.7.0
+     */
+    public function eventingFunctions(): EventingFunctionManager
+    {
+        return new EventingFunctionManager($this->core, $this->observability);
     }
 
     /**
