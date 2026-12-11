@@ -12,8 +12,22 @@ on:
   push:
     branches:
       - 'main'
+      - 'release-*'
     tags:
       - '*'
+    paths:
+      - 'performer/**'
+      - 'Couchbase/**'
+      - 'src/**'
+      - 'config.m4'
+      - 'Makefile.frag'
+      - '.dockerignore'
+      - '.github/workflows/fit-performer-image.yml'
+
+  pull_request:
+    branches:
+      - 'main'
+      - 'release-*'
     paths:
       - 'performer/**'
       - 'Couchbase/**'
@@ -31,7 +45,56 @@ on:
         required: true
 
 jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: performer/Dockerfile
+          build-args: SDK=php
+          push: false
+          load: true
+          tags: php-fit-performer:pr-check
+      - name: Smoke-test performer image
+        run: |
+          docker run --rm -i --entrypoint bash php-fit-performer:pr-check -euo pipefail <<'EOF'
+          bash -n /app/performer/run-native.sh
+          find /app/performer/backend/src/lib /app/performer/backend/src/public -name '*.php' -print0 \
+            | xargs -0 -n1 php -d error_reporting=E_ALL -l
+          php -r '
+            require "/app/performer/backend/src/vendor/autoload.php";
+            foreach (glob("/app/performer/backend/src/lib/*.php") as $file) {
+                require_once $file;
+            }
+          '
+          /app/performer/run-native.sh &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+          for _ in $(seq 50); do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              wait "$pid"
+              exit 1
+            fi
+            if (exec 3<>"/dev/tcp/127.0.0.1/8060") 2>/dev/null; then
+              exit 0
+            fi
+            sleep 0.1
+          done
+          echo "error: performer did not listen on port 8060" >&2
+          exit 1
+          EOF
+
   publish:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

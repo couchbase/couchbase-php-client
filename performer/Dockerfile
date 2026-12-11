@@ -17,7 +17,7 @@ RUN go mod download
 
 COPY performer/proto /src/performer/proto
 COPY performer/proxy ./
-RUN make proto && CGO_ENABLED=0 go build -o /php-performer .
+RUN make proto && go vet ./... && CGO_ENABLED=0 go build -o /php-performer .
 
 FROM php:${PHP_VERSION}-cli-bookworm AS extension
 
