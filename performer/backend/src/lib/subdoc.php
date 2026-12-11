@@ -52,20 +52,9 @@ function lookupInSpecResults(LookupInResult $result, array $specs): array
             $entry['existsException'] = exceptionToWire($e)['exception'];
         }
 
-        if (($spec['kind'] ?? '') === 'exists') {
-            // An exists spec's content is exists() itself; content() would throw PathNotFound.
-            if (isset($entry['existsException'])) {
-                $entry['contentException'] = $entry['existsException'];
-            } else {
-                $entry['content'] = encodeContentAs($entry['exists'], $spec['contentAs'] ?? 'boolean');
-            }
-
-            $out[] = $entry;
-            continue;
-        }
-
+        $defaultContentAs = ($spec['kind'] ?? '') === 'exists' ? 'boolean' : 'json_object';
         try {
-            $entry['content'] = encodeContentAs($result->content($index), $spec['contentAs'] ?? 'json_object');
+            $entry['content'] = encodeContentAs($result->content($index), ($spec['contentAs'] ?? '') ?: $defaultContentAs);
         } catch (\Throwable $e) {
             $entry['contentException'] = exceptionToWire($e)['exception'];
         }

@@ -25,6 +25,7 @@ use Couchbase\Exception\PathNotFoundException;
 use DateTimeImmutable;
 use DateTimeInterface;
 use OutOfBoundsException;
+use Throwable;
 
 /**
  * Interface for results created by the lookupIn operation.
@@ -62,10 +63,16 @@ class LookupInResult extends Result
     {
         if (array_key_exists($index, $this->fields)) {
             $field = $this->fields[$index];
+            if (array_key_exists('error', $field) && $field['error'] instanceof Throwable) {
+                throw $field['error'];
+            }
+            if (array_key_exists('value', $field)) {
+                return $this->transcoder->decode($field['value'], 0);
+            }
             if (!array_key_exists('exists', $field) || !$field['exists']) {
                 throw new PathNotFoundException(sprintf("LookupIn path is not found for index: %d", $index));
             }
-            return $this->transcoder->decode($field['value'], 0);
+            return null;
         }
         throw new OutOfBoundsException(sprintf("LookupIn result index is out of bounds: %d", $index));
     }
@@ -83,10 +90,16 @@ class LookupInResult extends Result
         foreach ($this->fields as $field) {
             if (array_key_exists('path', $field)) {
                 if ($field['path'] == $path) {
+                    if (array_key_exists('error', $field) && $field['error'] instanceof Throwable) {
+                        throw $field['error'];
+                    }
+                    if (array_key_exists('value', $field)) {
+                        return $this->transcoder->decode($field['value'], 0);
+                    }
                     if (!array_key_exists('exists', $field) || !$field['exists']) {
                         throw new PathNotFoundException(sprintf("LookupIn path is not found for path: %s", $path));
                     }
-                    return $this->transcoder->decode($field['value'], 0);
+                    return null;
                 }
             }
         }
@@ -104,8 +117,15 @@ class LookupInResult extends Result
     public function exists(int $index): bool
     {
         if (array_key_exists($index, $this->fields)) {
-            if (array_key_exists('exists', $this->fields[$index])) {
-                return $this->fields[$index]['exists'];
+            $field = $this->fields[$index];
+            if (array_key_exists('error', $field) && $field['error'] instanceof Throwable) {
+                if ($field['error'] instanceof PathNotFoundException) {
+                    return false;
+                }
+                throw $field['error'];
+            }
+            if (array_key_exists('exists', $field)) {
+                return $field['exists'];
             }
         }
         return false;
@@ -121,6 +141,12 @@ class LookupInResult extends Result
     {
         foreach ($this->fields as $field) {
             if ($field['path'] == $path) {
+                if (array_key_exists('error', $field) && $field['error'] instanceof Throwable) {
+                    if ($field['error'] instanceof PathNotFoundException) {
+                        return false;
+                    }
+                    throw $field['error'];
+                }
                 if (array_key_exists('exists', $field)) {
                     return $field['exists'];
                 }
