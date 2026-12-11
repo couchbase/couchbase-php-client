@@ -35,7 +35,7 @@ permissions:
 
 jobs:
   run-php-fit:
-    uses: couchbaselabs/fit-cli/.github/workflows/fit-cli.yaml@d00a36833d7cf2a468564a307d3f2492fee29ae3 # latest
+    uses: couchbaselabs/fit-cli/.github/workflows/fit-cli.yaml@f7a3e898736575ac34ace74c8cf759987738452e # main
     with:
       preset: ${{ inputs.fit_cli_preset || vars.FIT_CLI_PRESET || 'op-multi-lite' }}
       channel: ${{ inputs.fit_cli_channel || vars.FIT_CLI_CHANNEL || 'ci' }}
