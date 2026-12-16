@@ -180,6 +180,19 @@ func (p *Provider) ReplaySpans(parentCtx context.Context, spans []phpbackend.Rec
 		case "error":
 			span.SetStatus(codes.Error, "")
 		}
+		for _, ex := range rec.Exceptions {
+			eventOpts := []trace.EventOption{
+				trace.WithAttributes(
+					semconv.ExceptionTypeKey.String(ex.Type),
+					semconv.ExceptionMessageKey.String(ex.Message),
+					semconv.ExceptionStacktraceKey.String(ex.Stacktrace),
+				),
+			}
+			if ex.TimestampNanos > 0 {
+				eventOpts = append(eventOpts, trace.WithTimestamp(time.Unix(0, ex.TimestampNanos)))
+			}
+			span.AddEvent(semconv.ExceptionEventName, eventOpts...)
+		}
 
 		ctxs[rec.Id] = spanCtx
 		created = append(created, struct {

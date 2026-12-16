@@ -24,6 +24,7 @@ include_once __DIR__ . "/../CouchbaseTestCase.php";
 
 use Couchbase\RequestSpan;
 use Couchbase\Observability\StatusCode;
+use Throwable;
 
 class TestSpan implements RequestSpan
 {
@@ -33,6 +34,7 @@ class TestSpan implements RequestSpan
     private ?int $endTimestampNanoseconds = null;
     private array $tags = [];
     private StatusCode $status = StatusCode::UNSET;
+    private array $exceptions = [];
 
     public function __construct(string $name, ?RequestSpan $parent = null, ?int $startTimestampNanoseconds = null)
     {
@@ -53,6 +55,19 @@ class TestSpan implements RequestSpan
     public function setStatus(StatusCode $statusCode): void
     {
         $this->status = $statusCode;
+    }
+
+    public function recordException(Throwable $exception): void
+    {
+        $this->exceptions[] = $exception;
+    }
+
+    /**
+     * @return Throwable[]
+     */
+    public function getExceptions(): array
+    {
+        return $this->exceptions;
     }
 
     public function end(?int $endTimestampNanoseconds = null): void

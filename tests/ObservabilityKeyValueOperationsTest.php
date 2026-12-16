@@ -69,6 +69,7 @@ class ObservabilityKeyValueOperationsTest extends Helpers\CouchbaseObservability
 
         $getSpan = $this->tracer()->getSpans(null, $this->parentSpan())[0];
         $this->assertKvOperationSpan($getSpan, "get", $this->parentSpan());
+        $this->assertEmpty($getSpan->getExceptions());
         $this->assertKvOperationMetrics(1, "get");
     }
 
@@ -88,6 +89,8 @@ class ObservabilityKeyValueOperationsTest extends Helpers\CouchbaseObservability
 
         $getSpan = $this->tracer()->getSpans(null, $this->parentSpan())[0];
         $this->assertKvOperationSpan($getSpan, "get", $this->parentSpan());
+        $this->assertCount(1, $getSpan->getExceptions());
+        $this->assertInstanceOf(Couchbase\Exception\DocumentNotFoundException::class, $getSpan->getExceptions()[0]);
         $this->assertKvOperationMetrics(1, "get", error: "DocumentNotFound");
     }
 

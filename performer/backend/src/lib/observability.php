@@ -20,6 +20,7 @@ class PerformerSpan implements RequestSpan
     private ?int $endTimestampNanos = null;
     private array $tags = [];
     private string $status = 'unset';
+    private array $exceptions = [];
 
     public function __construct(int $id, ?int $parentId, string $name, ?int $startTimestampNanoseconds = null)
     {
@@ -53,6 +54,16 @@ class PerformerSpan implements RequestSpan
         };
     }
 
+    public function recordException(\Throwable $exception): void
+    {
+        $this->exceptions[] = [
+            'type' => get_class($exception),
+            'message' => $exception->getMessage(),
+            'stacktrace' => $exception->getTraceAsString(),
+            'timestampNanos' => (int) (microtime(true) * 1_000_000_000),
+        ];
+    }
+
     public function end(?int $endTimestampNanoseconds = null): void
     {
         $this->endTimestampNanos = $endTimestampNanoseconds ?? (int) (microtime(true) * 1_000_000_000);
@@ -74,6 +85,9 @@ class PerformerSpan implements RequestSpan
         }
         if (count($this->tags) > 0) {
             $out['tags'] = $this->tags;
+        }
+        if (count($this->exceptions) > 0) {
+            $out['exceptions'] = $this->exceptions;
         }
         return $out;
     }
