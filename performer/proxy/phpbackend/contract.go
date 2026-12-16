@@ -21,6 +21,13 @@ type ObservabilityParams struct {
 	UseNoopTracer bool `json:"useNoopTracer,omitempty"`
 }
 
+type RecordedException struct {
+	Type           string `json:"type"`
+	Message        string `json:"message"`
+	Stacktrace     string `json:"stacktrace"`
+	TimestampNanos int64  `json:"timestampNanos,omitempty"`
+}
+
 type RecordedSpan struct {
 	Id                  int                    `json:"id"`
 	ParentId            *int                   `json:"parentId,omitempty"`
@@ -29,6 +36,7 @@ type RecordedSpan struct {
 	EndTimestampNanos   *int64                 `json:"endTimestampNanos,omitempty"`
 	Tags                map[string]interface{} `json:"tags,omitempty"`
 	Status              string                 `json:"status,omitempty"`
+	Exceptions          []RecordedException    `json:"exceptions,omitempty"`
 }
 
 type RecordedMetric struct {

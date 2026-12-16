@@ -162,6 +162,7 @@ class ObservabilityHandler
     public function addError(Throwable $error): void
     {
         $this->opSpan->setStatus(StatusCode::ERROR);
+        $this->opSpan->recordException($error);
 
         if ($error instanceof CouchbaseException && get_class($error) !== CouchbaseException::class) {
             $className = get_class($error);

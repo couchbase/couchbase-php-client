@@ -19,6 +19,7 @@
 namespace Couchbase;
 
 use Couchbase\Observability\StatusCode;
+use Throwable;
 
 class NoopSpan implements RequestSpan
 {
@@ -33,6 +34,10 @@ class NoopSpan implements RequestSpan
     }
 
     public function setStatus(StatusCode $statusCode): void
+    {
+    }
+
+    public function recordException(Throwable $exception): void
     {
     }
 

@@ -21,6 +21,7 @@ declare(strict_types=1);
 namespace Couchbase;
 
 use Couchbase\Observability\StatusCode;
+use Throwable;
 
 /**
  * Represents a span of time an event occurs over.
@@ -46,4 +47,11 @@ interface RequestSpan
      * @param \Couchbase\Observability\StatusCode $statusCode The status to set.
      */
     public function setStatus(StatusCode $statusCode): void;
+
+    /**
+     * Records an exception event on this span.
+     *
+     * @param Throwable $exception The exception to record.
+     */
+    public function recordException(Throwable $exception): void;
 }

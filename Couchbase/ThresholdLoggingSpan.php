@@ -22,6 +22,7 @@ namespace Couchbase;
 
 use Couchbase\Exception\TracerException;
 use Couchbase\Observability\StatusCode;
+use Throwable;
 
 /**
  * @internal This class is not intended to be used directly. No parent spans should be provided to operations
@@ -45,6 +46,10 @@ class ThresholdLoggingSpan implements RequestSpan
     }
 
     public function setStatus(StatusCode $statusCode): void
+    {
+    }
+
+    public function recordException(Throwable $exception): void
     {
     }
 
