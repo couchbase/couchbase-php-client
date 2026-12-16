@@ -1,0 +1,5 @@
+rules:
+  ref-version-mismatch:
+    ignore:
+      # couchbaselabs/fit-cli tracks main without semver tags; action_pins warns on branch drift.
+      - fit-test.yml
