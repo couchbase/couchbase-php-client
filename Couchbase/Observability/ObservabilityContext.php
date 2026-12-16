@@ -76,11 +76,7 @@ class ObservabilityContext
         );
     }
 
-    public function recordOperation(
-        string $opName,
-        ?RequestSpan $parentSpan,
-        callable $operation
-    )
+    public function createHandler(string $opName, ?RequestSpan $parentSpan): ObservabilityHandler
     {
         $handler = new ObservabilityHandler(
             $this->core,
@@ -103,6 +99,17 @@ class ObservabilityContext
         if (!is_null($this->service)) {
             $handler->addService($this->service);
         }
+
+        return $handler;
+    }
+
+    public function recordOperation(
+        string $opName,
+        ?RequestSpan $parentSpan,
+        callable $operation
+    )
+    {
+        $handler = $this->createHandler($opName, $parentSpan);
 
         try {
             $result = $operation($handler);

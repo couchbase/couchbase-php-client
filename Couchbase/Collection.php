@@ -826,30 +826,36 @@ class Collection implements CollectionInterface
      */
     public function scan(ScanType $scanType, ?ScanOptions $options = null): ScanResults
     {
-        return $this->observability->recordOperation(
+        $obsHandler = $this->observability->createHandler(
             ObservabilityConstants::OP_SCAN,
-            ScanOptions::getParentSpan($options),
-            function (ObservabilityHandler $obsHandler) use ($scanType, $options) {
-                if ($scanType instanceof RangeScan) {
-                    $type = RangeScan::export($scanType);
-                } elseif ($scanType instanceof SamplingScan) {
-                    $type = SamplingScan::export($scanType);
-                } elseif ($scanType instanceof PrefixScan) {
-                    $type = PrefixScan::export($scanType);
-                } else {
-                    throw new InvalidArgumentException("ScanType must be a RangeScan, SamplingScan, or PrefixScan");
-                }
-                return new ScanResults(
-                    $this->core,
-                    $this->bucketName,
-                    $this->scopeName,
-                    $this->name,
-                    $type,
-                    ScanOptions::export($options),
-                    ScanOptions::getTranscoder($options)
-                );
-            }
+            ScanOptions::getParentSpan($options)
         );
+        try {
+            if ($scanType instanceof RangeScan) {
+                $type = RangeScan::export($scanType);
+            } elseif ($scanType instanceof SamplingScan) {
+                $type = SamplingScan::export($scanType);
+            } elseif ($scanType instanceof PrefixScan) {
+                $type = PrefixScan::export($scanType);
+            } else {
+                throw new InvalidArgumentException("ScanType must be a RangeScan, SamplingScan, or PrefixScan");
+            }
+            return new ScanResults(
+                $this->core,
+                $this->bucketName,
+                $this->scopeName,
+                $this->name,
+                $type,
+                ScanOptions::export($options),
+                ScanOptions::getTranscoder($options),
+                $obsHandler
+            );
+        } catch (\Throwable $e) {
+            $obsHandler->addError($e);
+            $obsHandler->createSpansFromCore();
+            $obsHandler->end();
+            throw $e;
+        }
     }
 
     /**

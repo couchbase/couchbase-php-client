@@ -23,6 +23,7 @@
 #include <Zend/zend_API.h>
 
 #include <chrono>
+#include <future>
 #include <memory>
 #include <string>
 #include <system_error>
@@ -31,7 +32,12 @@ namespace couchbase
 {
 namespace core
 {
+class range_scan_span_tracker;
 class scan_result;
+namespace tracing
+{
+class wrapper_sdk_span;
+} // namespace tracing
 } // namespace core
 } // namespace couchbase
 
@@ -41,11 +47,18 @@ class scan_result_resource
 {
 public:
   COUCHBASE_API
-  scan_result_resource(connection_handle* connection,
-                       const couchbase::core::scan_result& scan_result);
+  scan_result_resource(
+    connection_handle* connection,
+    const couchbase::core::scan_result& scan_result,
+    std::shared_ptr<couchbase::core::tracing::wrapper_sdk_span> parent_span = nullptr,
+    std::shared_ptr<couchbase::core::range_scan_span_tracker> span_tracker = nullptr,
+    std::shared_future<void> spans_done = {});
 
   COUCHBASE_API
   core_error_info next_item(zval* return_value);
+
+  COUCHBASE_API
+  void collect_spans(zval* spans_array, zval* attributes_array);
 
 private:
   class impl;
@@ -59,7 +72,9 @@ create_scan_result_resource(connection_handle* connection,
                             const zend_string* scope,
                             const zend_string* collection,
                             const zval* scan_type,
-                            const zval* options);
+                            const zval* options,
+                            zval* spans_array = nullptr,
+                            zval* attributes_array = nullptr);
 
 COUCHBASE_API void
 destroy_scan_result_resource(zend_resource* res);

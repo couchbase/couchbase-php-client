@@ -1305,8 +1305,10 @@ PHP_FUNCTION(createDocumentScanResult)
   zend_string* collection = nullptr;
   zval* scan_type = nullptr;
   zval* options = nullptr;
+  zval* spans = nullptr;
+  zval* attributes = nullptr;
 
-  ZEND_PARSE_PARAMETERS_START(5, 6)
+  ZEND_PARSE_PARAMETERS_START(5, 8)
   Z_PARAM_RESOURCE(connection)
   Z_PARAM_STR(bucket)
   Z_PARAM_STR(scope)
@@ -1314,6 +1316,8 @@ PHP_FUNCTION(createDocumentScanResult)
   Z_PARAM_ARRAY(scan_type)
   Z_PARAM_OPTIONAL
   Z_PARAM_ARRAY_OR_NULL(options)
+  Z_PARAM_ZVAL(spans)
+  Z_PARAM_ZVAL(attributes)
   ZEND_PARSE_PARAMETERS_END();
 
   logger_flusher guard;
@@ -1324,7 +1328,7 @@ PHP_FUNCTION(createDocumentScanResult)
   }
 
   auto [resource, e] = couchbase::php::create_scan_result_resource(
-    handle, bucket, scope, collection, scan_type, options);
+    handle, bucket, scope, collection, scan_type, options, spans, attributes);
   if (e.ec) {
     couchbase_throw_exception(e);
     RETURN_THROWS();
@@ -1351,6 +1355,27 @@ PHP_FUNCTION(documentScanNextItem)
     couchbase_throw_exception(e);
     RETURN_THROWS();
   }
+}
+
+PHP_FUNCTION(documentScanCollectSpans)
+{
+  zval* scan_result = nullptr;
+  zval* spans = nullptr;
+  zval* attributes = nullptr;
+
+  ZEND_PARSE_PARAMETERS_START(3, 3)
+  Z_PARAM_RESOURCE(scan_result)
+  Z_PARAM_ZVAL(spans)
+  Z_PARAM_ZVAL(attributes)
+  ZEND_PARSE_PARAMETERS_END();
+
+  logger_flusher guard;
+
+  auto* scan_res = fetch_couchbase_scan_result_from_resource(scan_result);
+  if (scan_res == nullptr) {
+    RETURN_THROWS();
+  }
+  scan_res->collect_spans(spans, attributes);
 }
 
 PHP_FUNCTION(documentGetMulti)
@@ -5145,7 +5170,7 @@ ZEND_END_ARG_INFO()
 
 ZEND_BEGIN_ARG_WITH_RETURN_TYPE_INFO_EX(ai_CouchbaseExtension_createDocumentScanResult,
                                         0,
-                                        0,
+                                        5,
                                         IS_MIXED,
                                         1)
 ZEND_ARG_INFO(0, connection)
@@ -5154,10 +5179,18 @@ ZEND_ARG_TYPE_INFO(0, scope, IS_STRING, 0)
 ZEND_ARG_TYPE_INFO(0, collection, IS_STRING, 0)
 ZEND_ARG_TYPE_INFO(0, scan_type, IS_ARRAY, 0)
 ZEND_ARG_TYPE_INFO(0, options, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, attributes, IS_ARRAY, 1)
 ZEND_END_ARG_INFO()
 
 ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_documentScanNextItem, 0, 0, 1)
 ZEND_ARG_INFO(0, scan_result)
+ZEND_END_ARG_INFO()
+
+ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_documentScanCollectSpans, 0, 0, 3)
+ZEND_ARG_INFO(0, scan_result)
+ZEND_ARG_TYPE_INFO(1, spans, IS_ARRAY, 1)
+ZEND_ARG_TYPE_INFO(1, attributes, IS_ARRAY, 1)
 ZEND_END_ARG_INFO()
 
 ZEND_BEGIN_ARG_INFO_EX(ai_CouchbaseExtension_documentGetMulti, 0, 0, 5)
@@ -6078,6 +6111,7 @@ static zend_function_entry couchbase_functions[] = {
         ZEND_NS_FE("Couchbase\\Extension", documentLookupIn, ai_CouchbaseExtension_documentLookupIn)
         ZEND_NS_FE("Couchbase\\Extension", createDocumentScanResult, ai_CouchbaseExtension_createDocumentScanResult)
         ZEND_NS_FE("Couchbase\\Extension", documentScanNextItem, ai_CouchbaseExtension_documentScanNextItem)
+        ZEND_NS_FE("Couchbase\\Extension", documentScanCollectSpans, ai_CouchbaseExtension_documentScanCollectSpans)
         ZEND_NS_FE("Couchbase\\Extension", documentLookupInAnyReplica, ai_CouchbaseExtension_documentLookupInAnyReplica)
         ZEND_NS_FE("Couchbase\\Extension", documentLookupInAllReplicas, ai_CouchbaseExtension_documentLookupInAllReplicas)
         ZEND_NS_FE("Couchbase\\Extension", documentGetMulti, ai_CouchbaseExtension_documentGetMulti)

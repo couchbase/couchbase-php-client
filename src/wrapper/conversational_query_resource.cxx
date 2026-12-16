@@ -118,6 +118,9 @@ core_span_to_zval(const std::shared_ptr<core::tracing::wrapper_sdk_span>& span, 
   for (const auto& [key, value] : span->string_tags()) {
     add_assoc_string(&attributes, key.c_str(), value.c_str());
   }
+  for (const auto& [key, value] : span->bool_tags()) {
+    add_assoc_bool(&attributes, key.c_str(), value);
+  }
   add_assoc_zval(result, "attributes", &attributes);
 
   auto start_ns =

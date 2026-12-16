@@ -47,7 +47,7 @@ class TestSpan implements RequestSpan
         }
     }
 
-    public function addTag(string $key, int|string $value): void
+    public function addTag(string $key, int|string|bool $value): void
     {
         $this->tags[$key] = $value;
     }
