@@ -25,7 +25,7 @@ class NoopSpan implements RequestSpan
 {
     private static ?NoopSpan $instance = null;
 
-    public function addTag(string $key, int|string $value): void
+    public function addTag(string $key, int|string|bool $value): void
     {
     }
 

@@ -264,12 +264,16 @@ class CouchbaseObservabilityTestCase extends CouchbaseTestCase
         }
     }
 
-    public function assertSpanHasTag(TestSpan $span, string $key, int|string|null $expectedValue = null): void
+    public function assertSpanHasTag(TestSpan $span, string $key, int|string|bool|null $expectedValue = null): void
     {
         $tags = $span->getTags();
         $this->assertArrayHasKey($key, $tags);
         if (!is_null($expectedValue)) {
-            $this->assertEquals($expectedValue, $tags[$key]);
+            if (is_bool($expectedValue)) {
+                $this->assertSame($expectedValue, $tags[$key]);
+            } else {
+                $this->assertEquals($expectedValue, $tags[$key]);
+            }
         }
     }
 

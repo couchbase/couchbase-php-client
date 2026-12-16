@@ -40,7 +40,7 @@ class ThresholdLoggingSpan implements RequestSpan
         $this->coreSpan = $coreSpan;
     }
 
-    public function addTag(string $key, int|string $value): void
+    public function addTag(string $key, int|string|bool $value): void
     {
         \Couchbase\Extension\coreSpanAddTag($this->coreSpan, $key, $value);
     }

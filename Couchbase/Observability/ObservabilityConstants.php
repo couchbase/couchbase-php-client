@@ -47,7 +47,7 @@ interface ObservabilityConstants
     public const OP_LOOKUP_IN_ANY_REPLICA = "lookup_in_any_replica";
     public const OP_LOOKUP_IN_REPLICA = "lookup_in_replica";
     public const OP_MUTATE_IN = "mutate_in";
-    public const OP_SCAN = "scan";
+    public const OP_SCAN = "range_scan";
     public const OP_INCREMENT = "increment";
     public const OP_DECREMENT = "decrement";
     public const OP_APPEND = "append";

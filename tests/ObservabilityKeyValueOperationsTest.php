@@ -42,6 +42,11 @@ use Couchbase\GetReplicaStrategy;
 use Couchbase\ReplicaIndex;
 use Couchbase\LookupInAllReplicasOptions;
 use Couchbase\LookupInAnyReplicaOptions;
+use Couchbase\PrefixScan;
+use Couchbase\RangeScan;
+use Couchbase\SamplingScan;
+use Couchbase\ScanOptions;
+use Couchbase\ScanTerm;
 use Helpers\Tracing\ParentSpanRequirement;
 use Helpers\Tracing\TestSpan;
 
@@ -478,5 +483,191 @@ class ObservabilityKeyValueOperationsTest extends Helpers\CouchbaseObservability
         );
         $this->assertKvOperationMetrics(1, "lookup_in_any_replica");
         $this->assertEquals(1, $lookupInCount, "Expected exactly one 'lookup_in' operation span");
+    }
+
+    private function assertRangeScanSpanTree(TestSpan $scanSpan, bool $samplingScan, bool $withoutContent): void
+    {
+        $this->assertSpan($scanSpan, "range_scan", $this->parentSpan());
+        $this->assertSpanHasTag($scanSpan, "db.operation.name", "range_scan");
+        $this->assertKeyspaceTags($scanSpan, $this->env()->bucketName(), "_default", "_default");
+        $this->assertSpanHasTag($scanSpan, "couchbase.service", "kv");
+        $this->assertSpanHasTag($scanSpan, "without_content", $withoutContent);
+        $this->assertSpanHasTag($scanSpan, "scan_type", $samplingScan ? "sampling" : "range");
+
+        $tags = $scanSpan->getTags();
+        $this->assertArrayHasKey("num_partitions", $tags);
+        $numPartitions = $tags["num_partitions"];
+        $this->assertGreaterThan(0, $numPartitions);
+
+        if ($samplingScan) {
+            $this->assertArrayHasKey("limit", $tags);
+            $this->assertArrayHasKey("seed", $tags);
+        } else {
+            $this->assertArrayHasKey("from_term", $tags);
+            $this->assertArrayHasKey("to_term", $tags);
+        }
+
+        $children = $this->tracer()->getSpans(null, $scanSpan);
+        $partitions = [];
+        $others = [];
+        foreach ($children as $child) {
+            if ($child->getName() === "range_scan_partition") {
+                $partitions[] = $child;
+            } else {
+                $others[] = $child;
+            }
+        }
+
+        $this->assertLessThanOrEqual(1, count($others));
+        foreach ($others as $other) {
+            $this->assertSpan($other, "get_collection_id", $scanSpan);
+            $this->assertHasDispatchSpans($other);
+        }
+
+        $this->assertNotEmpty($partitions);
+        if ($samplingScan) {
+            $this->assertLessThanOrEqual($numPartitions, count($partitions));
+        } else {
+            $this->assertEquals($numPartitions, count($partitions));
+        }
+
+        foreach ($partitions as $partition) {
+            $this->assertSpan($partition, "range_scan_partition", $scanSpan);
+            $this->assertSpanHasTag($partition, "partition_id");
+
+            $requests = $this->tracer()->getSpans(null, $partition);
+            $createCount = 0;
+            foreach ($requests as $request) {
+                $name = $request->getName();
+                $this->assertContains($name, ["range_scan_create", "range_scan_continue", "range_scan_cancel"]);
+                $this->assertSpan($request, $name, $partition);
+                $this->assertHasDispatchSpans($request);
+
+                if ($name === "range_scan_create") {
+                    $createCount++;
+                    $this->assertSpanHasTag($request, "scan_type", $samplingScan ? "sampling" : "range");
+                    $this->assertSpanHasTag($request, "without_content", $withoutContent);
+                    if ($samplingScan) {
+                        $this->assertSpanHasTag($request, "limit");
+                        $this->assertSpanHasTag($request, "seed");
+                    } else {
+                        $this->assertSpanHasTag($request, "from_term");
+                        $this->assertSpanHasTag($request, "to_term");
+                        $this->assertSpanHasTag($request, "from_exclusive");
+                        $this->assertSpanHasTag($request, "to_exclusive");
+                    }
+                } elseif ($name === "range_scan_continue") {
+                    $this->assertSpanHasTag($request, "range_scan_id");
+                    $this->assertSpanHasTag($request, "item_limit");
+                    $this->assertSpanHasTag($request, "byte_limit");
+                    $this->assertSpanHasTag($request, "time_limit");
+                }
+            }
+            $this->assertEquals(1, $createCount);
+        }
+    }
+
+    public function testRangeScan()
+    {
+        $this->skipIfCaves();
+        $this->skipIfProtostellar();
+        $this->skipIfUnsupported($this->version()->supportsRangeScan());
+
+        $collection = $this->defaultCollection();
+        $results = $collection->scan(
+            new RangeScan(new ScanTerm(self::EXISTING_DOC_ID), new ScanTerm(self::EXISTING_DOC_ID . "\u{10FFFF}")),
+            ScanOptions::build()
+                ->idsOnly(true)
+                ->parentSpan($this->parentSpan())
+        );
+        iterator_to_array($results);
+
+        $scanSpan = $this->tracer()->getSpans(null, $this->parentSpan())[0];
+        $this->assertRangeScanSpanTree($scanSpan, false, true);
+        $this->assertKvOperationMetrics(1, "range_scan");
+    }
+
+    public function testPrefixScan()
+    {
+        $this->skipIfCaves();
+        $this->skipIfProtostellar();
+        $this->skipIfUnsupported($this->version()->supportsRangeScan());
+
+        $collection = $this->defaultCollection();
+        $results = $collection->scan(
+            new PrefixScan(self::EXISTING_DOC_ID),
+            ScanOptions::build()
+                ->idsOnly(false)
+                ->parentSpan($this->parentSpan())
+        );
+        iterator_to_array($results);
+
+        $scanSpan = $this->tracer()->getSpans(null, $this->parentSpan())[0];
+        $this->assertRangeScanSpanTree($scanSpan, false, false);
+        $this->assertKvOperationMetrics(1, "range_scan");
+    }
+
+    public function testSamplingScan()
+    {
+        $this->skipIfCaves();
+        $this->skipIfProtostellar();
+        $this->skipIfUnsupported($this->version()->supportsRangeScan());
+
+        $collection = $this->defaultCollection();
+        $results = $collection->scan(
+            new SamplingScan(1),
+            ScanOptions::build()
+                ->idsOnly(true)
+                ->parentSpan($this->parentSpan())
+        );
+        iterator_to_array($results);
+
+        $scanSpan = $this->tracer()->getSpans(null, $this->parentSpan())[0];
+        $this->assertRangeScanSpanTree($scanSpan, true, true);
+        $this->assertKvOperationMetrics(1, "range_scan");
+    }
+
+    public function testRangeScanCollectionNotFound()
+    {
+        $this->skipIfCaves();
+        $this->skipIfProtostellar();
+        $this->skipIfUnsupported($this->version()->supportsRangeScan());
+
+        $collection = $this->openBucket($this->env()->bucketName())
+            ->defaultScope()
+            ->collection("non-existent-scan-collection");
+        $this->wrapException(
+            function () use ($collection) {
+                $collection->scan(
+                    new PrefixScan(self::EXISTING_DOC_ID),
+                    ScanOptions::build()
+                        ->idsOnly(true)
+                        ->parentSpan($this->parentSpan())
+                );
+            },
+            Couchbase\Exception\CollectionNotFoundException::class
+        );
+
+        $scanSpan = $this->tracer()->getSpans(null, $this->parentSpan())[0];
+        $this->assertSpan($scanSpan, "range_scan", $this->parentSpan());
+        $this->assertSpanHasTag($scanSpan, "db.operation.name", "range_scan");
+        $this->assertKeyspaceTags($scanSpan, $this->env()->bucketName(), "_default", "non-existent-scan-collection");
+        $this->assertSpanHasTag($scanSpan, "couchbase.service", "kv");
+        $this->assertSpanHasTag($scanSpan, "without_content", true);
+        $this->assertSpanHasTag($scanSpan, "scan_type", "range");
+        $this->assertSpanHasTag($scanSpan, "num_partitions");
+        $this->assertSpanHasTag($scanSpan, "from_term");
+        $this->assertSpanHasTag($scanSpan, "to_term");
+
+        $children = $this->tracer()->getSpans("get_collection_id", $scanSpan);
+        $this->assertCount(1, $children);
+        $this->assertSpan($children[0], "get_collection_id", $scanSpan);
+        $this->assertHasDispatchSpans($children[0]);
+        $this->assertKvOperationMetrics(
+            1,
+            "range_scan",
+            collection: "non-existent-scan-collection",
+            error: "CollectionNotFound"
+        );
     }
 }

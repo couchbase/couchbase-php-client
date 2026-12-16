@@ -32,9 +32,9 @@ interface RequestSpan
      * Adds a tag to this span.
      *
      * @param string $key The key of the tag to add.
-     * @param int|string $value The value to assign to the tag.
+     * @param int|string|bool $value The value to assign to the tag.
      */
-    public function addTag(string $key, int|string $value): void;
+    public function addTag(string $key, int|string|bool $value): void;
 
     /**
      * Ends this span.

@@ -23,16 +23,106 @@
 
 #include <core/agent_group.hxx>
 #include <core/cluster.hxx>
+#include <core/platform/base64.h>
 #include <core/range_scan_options.hxx>
 #include <core/range_scan_orchestrator.hxx>
 #include <core/range_scan_orchestrator_options.hxx>
+#include <core/tracing/constants.hxx>
+#include <core/tracing/tracer_wrapper.hxx>
+#include <core/tracing/wrapper_sdk_tracer.hxx>
 
 #include <spdlog/fmt/bundled/core.h>
 
 #include <array>
+#include <limits>
+#include <random>
 
 namespace couchbase::php
 {
+namespace
+{
+void
+populate_span_attributes(const std::shared_ptr<core::tracing::wrapper_sdk_span>& span,
+                         zval* attributes)
+{
+  for (const auto& [key, value] : span->uint_tags()) {
+    add_assoc_long(attributes, key.c_str(), static_cast<zend_long>(value));
+  }
+  for (const auto& [key, value] : span->string_tags()) {
+    add_assoc_string(attributes, key.c_str(), value.c_str());
+  }
+  for (const auto& [key, value] : span->bool_tags()) {
+    add_assoc_bool(attributes, key.c_str(), value);
+  }
+}
+
+void
+core_span_to_zval(const std::shared_ptr<core::tracing::wrapper_sdk_span>& span, zval* result)
+{
+  array_init(result);
+
+  add_assoc_string(result, "name", span->name().c_str());
+
+  zval attributes;
+  array_init(&attributes);
+  populate_span_attributes(span, &attributes);
+  add_assoc_zval(result, "attributes", &attributes);
+
+  auto start_ns =
+    std::chrono::duration_cast<std::chrono::nanoseconds>(span->start_time().time_since_epoch())
+      .count();
+  add_assoc_long(result, "start_timestamp", static_cast<zend_long>(start_ns));
+
+  auto end_ns =
+    std::chrono::duration_cast<std::chrono::nanoseconds>(span->end_time().time_since_epoch())
+      .count();
+  add_assoc_long(result, "end_timestamp", static_cast<zend_long>(end_ns));
+
+  zval children;
+  auto child_spans = span->children();
+  array_init_size(&children, child_spans.size());
+  for (const auto& child : child_spans) {
+    zval child_zval;
+    core_span_to_zval(child, &child_zval);
+    add_next_index_zval(&children, &child_zval);
+  }
+  add_assoc_zval(result, "children", &children);
+}
+
+void
+export_scan_span(const std::shared_ptr<core::tracing::wrapper_sdk_span>& parent_span,
+                 const std::shared_future<void>& spans_done,
+                 zval* spans_array,
+                 zval* attributes_array)
+{
+  bool children_ready = true;
+  if (spans_done.valid()) {
+    children_ready = spans_done.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+  }
+  if (!parent_span) {
+    return;
+  }
+  if (attributes_array != nullptr) {
+    ZVAL_DEREF(attributes_array);
+    if (Z_TYPE_P(attributes_array) == IS_ARRAY) {
+      SEPARATE_ARRAY(attributes_array);
+      populate_span_attributes(parent_span, attributes_array);
+    }
+  }
+  if (children_ready && spans_array != nullptr) {
+    ZVAL_DEREF(spans_array);
+    if (Z_TYPE_P(spans_array) == IS_ARRAY) {
+      SEPARATE_ARRAY(spans_array);
+      for (const auto& child : parent_span->children()) {
+        zval child_zval;
+        core_span_to_zval(child, &child_zval);
+        add_next_index_zval(spans_array, &child_zval);
+      }
+    }
+  }
+}
+} // namespace
+
 static int scan_result_destructor_id_{ 0 };
 
 void
@@ -50,11 +140,26 @@ get_scan_result_destructor_id()
 class scan_result_resource::impl : public std::enable_shared_from_this<scan_result_resource::impl>
 {
 public:
-  impl(connection_handle* connection, std::unique_ptr<couchbase::core::scan_result> scan_result)
+  impl(connection_handle* connection,
+       std::unique_ptr<couchbase::core::scan_result> scan_result,
+       std::shared_ptr<couchbase::core::tracing::wrapper_sdk_span> parent_span,
+       std::shared_ptr<couchbase::core::range_scan_span_tracker> span_tracker,
+       std::shared_future<void> spans_done)
     : dependency_{ connection->dependency() }
     , cluster_{ connection->cluster() }
     , scan_result_{ std::move(scan_result) }
+    , parent_span_{ std::move(parent_span) }
+    , span_tracker_{ std::move(span_tracker) }
+    , spans_done_{ std::move(spans_done) }
   {
+  }
+
+  ~impl()
+  {
+    if (!finished_) {
+      scan_result_->cancel();
+      finish_span_tracker({});
+    }
   }
 
   impl(impl&& other) = delete;
@@ -70,6 +175,7 @@ public:
   {
     /* closing the cluster cancels the scan, which then reports range_scan_completed */
     if (auto [ec, origin] = cluster_.origin(); ec == couchbase::errc::network::cluster_closed) {
+      finish_span_tracker(ec);
       return { {}, { ec, ERROR_LOCATION, "Unable to fetch scan item" } };
     }
     auto barrier = std::make_shared<
@@ -84,27 +190,64 @@ public:
     auto resp = f.get();
     if (!resp.has_value()) {
       if (resp.error() != couchbase::errc::key_value::range_scan_completed) {
+        finish_span_tracker(resp.error());
         return { {}, { resp.error(), ERROR_LOCATION, "Unable to fetch scan item" } };
       }
+      finish_span_tracker({});
       return { {}, {} };
     }
     return { resp.value(), {} };
   }
 
+  void collect_spans(zval* spans_array, zval* attributes_array)
+  {
+    if (!finished_) {
+      scan_result_->cancel();
+      finish_span_tracker({});
+    }
+    export_scan_span(parent_span_, spans_done_, spans_array, attributes_array);
+  }
+
 private:
+  void finish_span_tracker(std::error_code ec)
+  {
+    finished_ = true;
+    if (span_tracker_) {
+      span_tracker_->finish(ec);
+    }
+  }
+
   /* declared first, so the connection counts this object as a dependent until it is destroyed */
   std::shared_ptr<void> dependency_;
   couchbase::core::cluster cluster_;
   std::unique_ptr<couchbase::core::scan_result> scan_result_;
+  std::shared_ptr<couchbase::core::tracing::wrapper_sdk_span> parent_span_;
+  std::shared_ptr<couchbase::core::range_scan_span_tracker> span_tracker_;
+  std::shared_future<void> spans_done_;
+  bool finished_{ false };
 };
 
 COUCHBASE_API
-scan_result_resource::scan_result_resource(connection_handle* connection,
-                                           const couchbase::core::scan_result& scan_result)
+scan_result_resource::scan_result_resource(
+  connection_handle* connection,
+  const couchbase::core::scan_result& scan_result,
+  std::shared_ptr<couchbase::core::tracing::wrapper_sdk_span> parent_span,
+  std::shared_ptr<couchbase::core::range_scan_span_tracker> span_tracker,
+  std::shared_future<void> spans_done)
   : impl_{ std::make_shared<scan_result_resource::impl>(
       connection,
-      std::make_unique<couchbase::core::scan_result>(scan_result)) }
+      std::make_unique<couchbase::core::scan_result>(scan_result),
+      std::move(parent_span),
+      std::move(span_tracker),
+      std::move(spans_done)) }
 {
+}
+
+COUCHBASE_API
+void
+scan_result_resource::collect_spans(zval* spans_array, zval* attributes_array)
+{
+  impl_->collect_spans(spans_array, attributes_array);
 }
 
 COUCHBASE_API
@@ -141,7 +284,9 @@ create_scan_result_resource(connection_handle* connection,
                             const zend_string* scope,
                             const zend_string* collection,
                             const zval* scan_type,
-                            const zval* options)
+                            const zval* options,
+                            zval* spans_array,
+                            zval* attributes_array)
 {
   // Get orchestrator options
   couchbase::core::range_scan_orchestrator_options opts;
@@ -284,6 +429,12 @@ create_scan_result_resource(connection_handle* connection,
       if (auto e = cb_assign_integer(sampling_scan.seed, scan_type, "seed"); e.ec) {
         return { nullptr, e };
       }
+      if (!sampling_scan.seed.has_value()) {
+        std::mt19937_64 gen{ std::random_device{}() };
+        std::uniform_int_distribution<std::int64_t> dist(0,
+                                                         std::numeric_limits<std::int64_t>::max());
+        sampling_scan.seed = static_cast<std::uint64_t>(dist(gen));
+      }
       core_scan_type = sampling_scan;
     } else {
       return { nullptr,
@@ -292,6 +443,42 @@ create_scan_result_resource(connection_handle* connection,
   } else if (e.ec) {
     return { nullptr, e };
   }
+
+  std::shared_ptr<core::tracing::wrapper_sdk_span> parent_span{};
+  std::shared_ptr<core::range_scan_span_tracker> span_tracker{};
+  std::shared_future<void> spans_done{};
+  if (connection->buffering_core_spans()) {
+    parent_span = std::make_shared<core::tracing::wrapper_sdk_span>("range_scan");
+    parent_span->add_bool_tag(core::tracing::attributes::range_scan::without_content,
+                              opts.ids_only);
+    if (const auto range = core::resolve_range(core_scan_type); range.has_value()) {
+      parent_span->add_tag(core::tracing::attributes::range_scan::scan_type, "range");
+      parent_span->add_tag(core::tracing::attributes::range_scan::from_term,
+                           core::base64::encode(range->first.term));
+      parent_span->add_tag(core::tracing::attributes::range_scan::to_term,
+                           core::base64::encode(range->second.term));
+    } else if (const auto* sampling = std::get_if<core::sampling_scan>(&core_scan_type);
+               sampling != nullptr) {
+      parent_span->add_tag(core::tracing::attributes::range_scan::scan_type, "sampling");
+      parent_span->add_tag(core::tracing::attributes::range_scan::limit, sampling->limit);
+      if (sampling->seed.has_value()) {
+        parent_span->add_tag(core::tracing::attributes::range_scan::seed, sampling->seed.value());
+      }
+    }
+    parent_span->add_tag(core::tracing::attributes::range_scan::num_partitions,
+                         vbucket_map->size());
+
+    auto promise = std::make_shared<std::promise<void>>();
+    spans_done = promise->get_future().share();
+    span_tracker = std::make_shared<core::range_scan_span_tracker>(
+      [promise = std::move(promise)](std::error_code) {
+        promise->set_value();
+      });
+    opts.parent_span = parent_span;
+    opts.tracer = clust.tracer();
+    opts.span_tracker = span_tracker;
+  }
+
   auto orchestrator = couchbase::core::range_scan_orchestrator(clust.io_context(),
                                                                agent.value(),
                                                                vbucket_map.value(),
@@ -303,10 +490,18 @@ create_scan_result_resource(connection_handle* connection,
   // start scan
   auto resp = orchestrator.scan();
   if (!resp.has_value()) {
+    if (span_tracker) {
+      span_tracker->finish(resp.error());
+    }
+    export_scan_span(parent_span, spans_done, spans_array, attributes_array);
     return { nullptr, { resp.error(), ERROR_LOCATION, "Unable to start the scan" } };
   }
 
-  auto* handle = new scan_result_resource(connection, resp.value());
+  auto* handle = new scan_result_resource(connection,
+                                          resp.value(),
+                                          std::move(parent_span),
+                                          std::move(span_tracker),
+                                          std::move(spans_done));
 
   return { zend_register_resource(handle, scan_result_destructor_id_), {} };
 }

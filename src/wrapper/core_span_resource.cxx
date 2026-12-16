@@ -22,6 +22,7 @@
 #include "core_span_resource.hxx"
 
 #include <core/cluster.hxx>
+#include <core/tracing/attribute_helpers.hxx>
 #include <core/tracing/tracer_wrapper.hxx>
 
 namespace couchbase::php
@@ -66,6 +67,12 @@ public:
         break;
       case IS_STRING:
         span_->add_tag(tag_name, cb_string_new(Z_STR_P(value)));
+        break;
+      case IS_TRUE:
+        core::tracing::add_bool_tag(span_, tag_name, true);
+        break;
+      case IS_FALSE:
+        core::tracing::add_bool_tag(span_, tag_name, false);
         break;
     }
   }

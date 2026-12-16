@@ -710,6 +710,22 @@ class ConnectionCacheTest extends Helpers\CouchbaseTestCase
         iterator_to_array($scan);
     }
 
+    public function testDisconnectDoesNotThrowWhenReleasingUnconsumedScan()
+    {
+        $this->skipIfProtostellar();
+        $this->skipIfCaves();
+        $this->skipIfUnsupported($this->version()->supportsRangeScan());
+
+        $cluster = new Cluster($this->uniqueConnectionString(), $this->options());
+        $collection = $cluster->bucket(self::env()->bucketName())->defaultCollection();
+        $scan = $collection->scan(new PrefixScan($this->uniqueId()));
+
+        $cluster->disconnect();
+        unset($scan);
+
+        $this->assertTrue(true);
+    }
+
     public function testDisconnectFailsTransactionsCreatedBefore()
     {
         $this->skipIfProtostellar();
