@@ -39,6 +39,16 @@ COUCHBASE_API
 void
 initialize_logger();
 
+/**
+ * Emits a PHP-specific warning once per process when logging is unconfigured. Routes through
+ * php_log_err() when PHP has an error_log or non-CLI SAPI log hook, and falls back to the core's
+ * stderr helper otherwise. Suppressed after logger initialization or explicit level "off". Called
+ * before couchbase::cluster::connect() so the warning names PHP settings.
+ */
+COUCHBASE_API
+void
+warn_if_logging_disabled();
+
 COUCHBASE_API
 void
 flush_logger();

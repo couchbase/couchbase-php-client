@@ -30,7 +30,9 @@
 
 #include <spdlog/fmt/bundled/chrono.h>
 
+#include <SAPI.h>
 #include <php.h>
+#include <php_globals.h>
 
 #ifdef ZTS
 namespace couchbase::php::zend_c
@@ -47,7 +49,9 @@ extern "C" CWD_API void virtual_cwd_activate();
 #include <tao/json/value.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
+#include <cstring>
 #include <future>
 #include <mutex>
 #include <optional>
@@ -378,6 +382,72 @@ unregister_logger_fork_handlers()
 #endif
 }
 
+namespace
+{
+/* Guarded by logger_fork_mutex. */
+bool logging_disabled_warning_done{ false };
+
+auto
+normalize_log_level(std::string level) -> std::string
+{
+  std::transform(level.begin(), level.end(), level.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
+  if (level == "fatal" || level == "fatl") {
+    return "critical";
+  }
+  if (level == "trac") {
+    return "trace";
+  }
+  if (level == "debg") {
+    return "debug";
+  }
+  if (level == "eror") {
+    return "error";
+  }
+  return level;
+}
+} // namespace
+
+COUCHBASE_API
+void
+warn_if_logging_disabled()
+{
+  static constexpr const char* warning =
+    "couchbase-php-client: SDK logging is not enabled. Couchbase Support can diagnose issues more "
+    "easily with SDK logs. Set couchbase.log_level in php.ini or the COUCHBASE_LOG_LEVEL "
+    "environment variable (for example, info), or set it to off to silence this warning. See "
+    "https://docs.couchbase.com/php-sdk/current/howtos/collecting-information-and-logging.html";
+
+  bool emit_via_php_log_err{ false };
+  {
+    const std::scoped_lock lock(logger_fork_mutex);
+    if (couchbase::core::logger::is_initialized() ||
+        couchbase::core::logger::has_custom_callback() || logging_disabled_warning_done) {
+      return;
+    }
+    logging_disabled_warning_done = true;
+
+    const bool is_cli_sapi =
+      sapi_module.name != nullptr && std::strcmp(sapi_module.name, "cli") == 0;
+    const bool has_php_error_log = PG(error_log) != nullptr && PG(error_log)[0] != '\0';
+    if (has_php_error_log || (!is_cli_sapi && sapi_module.log_message != nullptr)) {
+      couchbase::core::logger::suppress_logging_disabled_warning();
+      emit_via_php_log_err = true;
+    } else {
+      couchbase::core::logger::warn_if_logging_disabled(warning);
+    }
+  }
+
+  if (emit_via_php_log_err) {
+#if PHP_VERSION_ID >= 80000
+    php_log_err(warning);
+#else
+    php_log_err(const_cast<char*>(warning));
+#endif
+  }
+}
+
 COUCHBASE_API
 void
 initialize_logger()
@@ -385,27 +455,26 @@ initialize_logger()
   std::scoped_lock lock(logger_fork_mutex);
   auto spd_log_level = spdlog::level::off;
   auto cbpp_log_level = couchbase::core::logger::level::off;
+  bool explicitly_off{ false };
+
   if (auto env_val = spdlog::details::os::getenv("COUCHBASE_LOG_LEVEL"); !env_val.empty()) {
-    cbpp_log_level = couchbase::core::logger::level_from_str(env_val);
-    spd_log_level = spdlog::level::from_str(env_val);
+    const auto normalized = normalize_log_level(std::move(env_val));
+    cbpp_log_level = couchbase::core::logger::level_from_str(normalized);
+    spd_log_level = spdlog::level::from_str(normalized);
+    explicitly_off = (normalized == "off");
   }
   if (const char* ini_val = COUCHBASE_G(log_level); ini_val != nullptr) {
     std::string log_level(ini_val);
-    if (!log_level.empty()) {
-      std::transform(log_level.begin(), log_level.end(), log_level.begin(), [](auto c) {
-        return std::tolower(c);
-      });
-      if (log_level == "fatal" || log_level == "fatl") {
-        log_level = "critical";
-      } else if (log_level == "trac") {
-        log_level = "trace";
-      } else if (log_level == "debg") {
-        log_level = "debug";
-      } else if (log_level == "eror") {
-        log_level = "error";
-      }
-      cbpp_log_level = couchbase::core::logger::level_from_str(log_level);
-      spd_log_level = spdlog::level::from_str(log_level);
+    if (log_level.empty()) {
+      /* PHP's INI parser evaluates unquoted off/false/no/none to an empty string. */
+      cbpp_log_level = couchbase::core::logger::level::off;
+      spd_log_level = spdlog::level::off;
+      explicitly_off = true;
+    } else {
+      const auto normalized = normalize_log_level(std::move(log_level));
+      cbpp_log_level = couchbase::core::logger::level_from_str(normalized);
+      spd_log_level = spdlog::level::from_str(normalized);
+      explicitly_off = (normalized == "off");
     }
   }
 
@@ -427,6 +496,10 @@ initialize_logger()
     create_logger_for_this_process(configuration);
   } else {
     logger_configuration.reset();
+    if (explicitly_off) {
+      logging_disabled_warning_done = true;
+      couchbase::core::logger::suppress_logging_disabled_warning();
+    }
   }
 
   spdlog::set_level(spd_log_level);

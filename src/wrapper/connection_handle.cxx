@@ -21,6 +21,7 @@
 #include "common.hxx"
 #include "connection_handle.hxx"
 #include "conversion_utilities.hxx"
+#include "logger.hxx"
 #include "passthrough_transcoder.hxx"
 #include "version.hxx"
 
@@ -521,6 +522,8 @@ public:
     auto barrier =
       std::make_shared<std::promise<std::pair<couchbase::error, couchbase::cluster>>>();
     auto f = barrier->get_future();
+
+    couchbase::php::warn_if_logging_disabled();
 
     couchbase::cluster::connect(
       connection_string_, cluster_options_, [barrier](auto&& error, auto&& cluster) {
