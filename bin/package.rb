@@ -87,11 +87,12 @@ File.open(output_tarball, "w+b") do |file|
     Dir.chdir(cpm_cache_dir) do
       third_party_sources = Dir[
         "cpm/*.cmake",
-        "asio/*/LICENSE*",
+        "asio/*/asio/LICENSE_1_0.txt",
         "asio/*/asio/COPYING",
-        "asio/*/asio/asio/include/*.hpp",
-        "asio/*/asio/asio/include/asio/**/*.[hi]pp",
-        "asio/*/asio/asio/src/*.cpp",
+        "asio/*/asio/include/*.hpp",
+        "asio/*/asio/include/asio/**/*.[hi]pp",
+        "asio/*/asio/src/asio.cpp",
+        "asio/*/asio/src/asio_ssl.cpp",
         "boringssl/*/boringssl/**/*.{cc,h,c,asm,S}",
         "boringssl/*/boringssl/**/CMakeLists.txt",
         "boringssl/*/boringssl/LICENSE",
