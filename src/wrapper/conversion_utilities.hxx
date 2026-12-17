@@ -28,6 +28,7 @@
 #include <core/management/analytics_link_s3_external.hxx>
 #include <core/management/eventing_function.hxx>
 #include <core/management/eventing_status.hxx>
+#include <core/protocol/client_opcode.hxx>
 
 #include <couchbase/cas.hxx>
 #include <couchbase/durability_level.hxx>
