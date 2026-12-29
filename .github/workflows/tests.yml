@@ -44,7 +44,8 @@ jobs:
         id: build_extension
         run: |
           gem install --no-document --user-install nokogiri
-          export COMMITS_SINCE_LAST_TAG=$(git describe --tags --always --long | awk -F '-' '{print $2}')
+          COMMITS_SINCE_LAST_TAG=$(git describe --tags --always --long | awk -F '-' '{print $2}')
+          export COMMITS_SINCE_LAST_TAG
           EXTENSION_VERSION=$(ruby -e 'print [ARGF.read[/PHP_COUCHBASE_VERSION "(\d+\.\d+\.\d+)"/, 1], ENV["COMMITS_SINCE_LAST_TAG"].to_i > 0 ? ENV["COMMITS_SINCE_LAST_TAG"] : nil].compact.join(".")' src/php_couchbase.hxx)
           echo "extension_version=${EXTENSION_VERSION}" >> "$GITHUB_OUTPUT"
           export BUILD_NUMBER="${COMMITS_SINCE_LAST_TAG}"
@@ -134,19 +135,19 @@ jobs:
           (
             cd couchbase
             phpize${{ matrix.php }}
-            ./configure --enable-couchbase --with-php-config=$(which php-config${{ matrix.php }})
+            ./configure --enable-couchbase --with-php-config="$(which "php-config${{ matrix.php }}")"
             mkdir target
             make INSTALL_ROOT="$(realpath target)" install
           )
           PHP_VERSION_SHORT=${{ matrix.php }}
           PHP_VERSION="${PHP_VERSION_SHORT:0:1}.${PHP_VERSION_SHORT:1}"
-          echo "PHP_VERSION=$PHP_VERSION" >> $GITHUB_ENV
-          DIST_NAME=couchbase-${{ needs.source.outputs.extension_version }}-php${PHP_VERSION}-nts-linux-musl-x86_64
-          mkdir ${DIST_NAME}
-          cp -av couchbase/LICENSE 90-couchbase.ini couchbase/Couchbase couchbase/GPBMetadata ${DIST_NAME}/
-          find couchbase/target -name couchbase.so -exec cp -v {} ${DIST_NAME}/ \;
-          strip --strip-all ${DIST_NAME}/couchbase.so
-          tar cv ${DIST_NAME}/ | gzip -9 > ${DIST_NAME}.tgz
+          echo "PHP_VERSION=${PHP_VERSION}" >> "$GITHUB_ENV"
+          DIST_NAME="couchbase-${{ needs.source.outputs.extension_version }}-php${PHP_VERSION}-nts-linux-musl-x86_64"
+          mkdir "${DIST_NAME}"
+          cp -av couchbase/LICENSE 90-couchbase.ini couchbase/Couchbase couchbase/GPBMetadata "${DIST_NAME}/"
+          find couchbase/target -name couchbase.so -exec cp -v {} "${DIST_NAME}/" \;
+          strip --strip-all "${DIST_NAME}/couchbase.so"
+          tar cv "${DIST_NAME}/" | gzip -9 > "${DIST_NAME}.tgz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: couchbase-${{ needs.source.outputs.extension_version }}-php${{ matrix.php }}-nts-linux-musl-x86_64
@@ -270,19 +271,19 @@ jobs:
           (
             cd couchbase
             phpize${{ matrix.php }}
-            ./configure --enable-couchbase --with-php-config=$(which php-config${{ matrix.php }})
+            ./configure --enable-couchbase --with-php-config="$(which "php-config${{ matrix.php }}")"
             mkdir target
             make INSTALL_ROOT="$(realpath target)" install
           )
           PHP_VERSION_SHORT=${{ matrix.php }}
           PHP_VERSION="${PHP_VERSION_SHORT:0:1}.${PHP_VERSION_SHORT:1}"
-          echo "PHP_VERSION=$PHP_VERSION" >> $GITHUB_ENV
-          DIST_NAME=couchbase-${{ needs.source.outputs.extension_version }}-php${PHP_VERSION}-nts-linux-musl-x86_64
-          mkdir ${DIST_NAME}
-          cp -av couchbase/LICENSE 90-couchbase.ini couchbase/Couchbase couchbase/GPBMetadata ${DIST_NAME}/
-          find couchbase/target -name couchbase.so -exec cp -v {} ${DIST_NAME}/ \;
-          strip --strip-all ${DIST_NAME}/couchbase.so
-          tar cv ${DIST_NAME}/ | gzip -9 > ${DIST_NAME}.tgz
+          echo "PHP_VERSION=${PHP_VERSION}" >> "$GITHUB_ENV"
+          DIST_NAME="couchbase-${{ needs.source.outputs.extension_version }}-php${PHP_VERSION}-nts-linux-musl-x86_64"
+          mkdir "${DIST_NAME}"
+          cp -av couchbase/LICENSE 90-couchbase.ini couchbase/Couchbase couchbase/GPBMetadata "${DIST_NAME}/"
+          find couchbase/target -name couchbase.so -exec cp -v {} "${DIST_NAME}/" \;
+          strip --strip-all "${DIST_NAME}/couchbase.so"
+          tar cv "${DIST_NAME}/" | gzip -9 > "${DIST_NAME}.tgz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: couchbase-${{ needs.source.outputs.extension_version }}-php${{ matrix.php }}-nts-linux-musl-x86_64
@@ -493,7 +494,7 @@ jobs:
           docker build --build-arg PHP_IMAGE=${{ matrix.image }} --tag couchbase-smoke docker
       - name: Test
         run: |
-          GOCAVES_VERSION=$(ruby -ne 'puts $1 if /caves_version\s*=\s*"([^"]+)"/' bin/test.rb)
+          GOCAVES_VERSION=$(ruby -ne 'puts Regexp.last_match(1) if /caves_version\s*=\s*"([^"]+)"/' bin/test.rb)
           [ -n "${GOCAVES_VERSION}" ] || exit 1
           curl -L -o gocaves "https://github.com/couchbaselabs/gocaves/releases/download/${GOCAVES_VERSION}/gocaves-linux-amd64"
           chmod a+x gocaves
@@ -840,7 +841,7 @@ jobs:
           docker build --build-arg PHP_IMAGE=${{ matrix.image }} --tag couchbase-smoke docker
       - name: Test
         run: |
-          GOCAVES_VERSION=$(ruby -ne 'puts $1 if /caves_version\s*=\s*"([^"]+)"/' bin/test.rb)
+          GOCAVES_VERSION=$(ruby -ne 'puts Regexp.last_match(1) if /caves_version\s*=\s*"([^"]+)"/' bin/test.rb)
           [ -n "${GOCAVES_VERSION}" ] || exit 1
           curl -L -o gocaves "https://github.com/couchbaselabs/gocaves/releases/download/${GOCAVES_VERSION}/gocaves-linux-arm64"
           chmod a+x gocaves
@@ -884,7 +885,7 @@ jobs:
           AMAZONLINUX_IMAGE: ${{ matrix.image }}
           MATRIX_PHP: ${{ matrix.php }}
         run: |
-          GOCAVES_VERSION=$(ruby -ne 'puts $1 if /caves_version\s*=\s*"([^"]+)"/' bin/test.rb)
+          GOCAVES_VERSION=$(ruby -ne 'puts Regexp.last_match(1) if /caves_version\s*=\s*"([^"]+)"/' bin/test.rb)
           [ -n "${GOCAVES_VERSION}" ] || exit 1
           curl -L -o gocaves "https://github.com/couchbaselabs/gocaves/releases/download/${GOCAVES_VERSION}/gocaves-linux-arm64"
           chmod a+x gocaves
@@ -945,7 +946,7 @@ jobs:
           mkdir -p "$HOME/bin"
           curl -L -o "$HOME/bin/cbdinocluster" https://github.com/couchbaselabs/cbdinocluster/releases/download/v0.0.100/cbdinocluster-linux-amd64
           chmod a+x "$HOME/bin/cbdinocluster"
-          echo "$HOME/bin" >> $GITHUB_PATH
+          echo "$HOME/bin" >> "$GITHUB_PATH"
       - name: Initialize cbdinocluster
         run: |
           cbdinocluster -v init --auto
@@ -975,8 +976,8 @@ jobs:
         run: |
           CLUSTER_ID=$(cbdinocluster -v allocate --def="${CLUSTERCONFIG}")
           CONNECTION_STRING=$(cbdinocluster -v connstr "${CLUSTER_ID}")
-          cbdinocluster -v buckets add ${CLUSTER_ID} default --ram-quota-mb=100 --flush-enabled=true --num-replicas=1
-          cbdinocluster -v buckets load-sample ${CLUSTER_ID} travel-sample
+          cbdinocluster -v buckets add "${CLUSTER_ID}" default --ram-quota-mb=100 --flush-enabled=true --num-replicas=1
+          cbdinocluster -v buckets load-sample "${CLUSTER_ID}" travel-sample
           echo "CLUSTER_ID=${CLUSTER_ID}" >> "$GITHUB_ENV"
           echo "TEST_CONNECTION_STRING=${CONNECTION_STRING}?dump_configuration=true" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1007,7 +1008,7 @@ jobs:
         timeout-minutes: 15
         if: failure()
         run: |
-          cbdinocluster -v collect-logs $CLUSTER_ID ./logs
+          cbdinocluster -v collect-logs "$CLUSTER_ID" ./logs
       - name: Upload logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
