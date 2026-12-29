@@ -985,6 +985,9 @@ jobs:
       - build_linux_x86_64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
     strategy:
       fail-fast: false
       matrix:
@@ -995,17 +998,28 @@ jobs:
         ts:
           - nts
           - zts
+        # Aliases from couchbaselabs/cb-alias, resolved to a server version at run time.
         server:
-          - 8.0.1
-          - 7.6.10
-          - 7.2.9
-          - 7.1.6
+          - 8.0-release
+          - 7.6-release
+          - 7.2-release
+          - 7.1-release
         include:
           - os: ubuntu-24.04
             php: '8.5'
             ts: nts
-            server: 8.0.1
+            server: 8.0-release
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions
+      - name: Resolve server version
+        id: resolve-server
+        timeout-minutes: 5
+        uses: ./.github/actions/resolve-cb-alias
+        with:
+          alias: ${{ matrix.server }}
       - name: Setup PHP
         uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
         with:
@@ -1014,30 +1028,43 @@ jobs:
         env:
           phpts: ${{ matrix.ts }}
       - name: Install cbdinocluster
+        timeout-minutes: 5
+        env:
+          CBDINOCLUSTER_VERSION: v0.0.134
+          CBDINOCLUSTER_SHA256: 1dcbc36f76e8ee67fb832b27a634b9a16c956dff5cd4401e5a611d5b1c30bb17
         run: |
           mkdir -p "$HOME/bin"
-          curl -L -o "$HOME/bin/cbdinocluster" https://github.com/couchbaselabs/cbdinocluster/releases/download/v0.0.100/cbdinocluster-linux-amd64
-          chmod a+x "$HOME/bin/cbdinocluster"
+          curl -fsSL --retry 5 --retry-all-errors --connect-timeout 15 --max-time 120 --retry-max-time 180 \
+            -o "$HOME/bin/cbdinocluster.tmp" \
+            "https://github.com/couchbaselabs/cbdinocluster/releases/download/${CBDINOCLUSTER_VERSION}/cbdinocluster-linux-amd64"
+          printf '%s  %s\n' "${CBDINOCLUSTER_SHA256}" "$HOME/bin/cbdinocluster.tmp" | sha256sum --check -
+          chmod a+x "$HOME/bin/cbdinocluster.tmp"
+          mv "$HOME/bin/cbdinocluster.tmp" "$HOME/bin/cbdinocluster"
           echo "$HOME/bin" >> "$GITHUB_PATH"
       - name: Initialize cbdinocluster
+        timeout-minutes: 5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cbdinocluster -v init --auto
       - name: Start couchbase cluster
+        timeout-minutes: 20
         env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CLUSTERCONFIG: |
             nodes:
               - count: 1
-                version: ${{ matrix.server }}
+                version: ${{ steps.resolve-server.outputs.version }}
                 services:
                   - kv
               - count: 1
-                version: ${{ matrix.server }}
+                version: ${{ steps.resolve-server.outputs.version }}
                 services:
                   - kv
                   - n1ql
                   - index
               - count: 1
-                version: ${{ matrix.server }}
+                version: ${{ steps.resolve-server.outputs.version }}
                 services:
                   - kv
                   - fts
@@ -1046,7 +1073,15 @@ jobs:
               kv-memory: 1600
               fts-memory: 2000
         run: |
-          CLUSTER_ID=$(cbdinocluster -v allocate --def="${CLUSTERCONFIG}")
+          CLUSTER_ID=""
+          for attempt in 1 2 3; do
+            if CLUSTER_ID=$(cbdinocluster -v allocate --def="${CLUSTERCONFIG}"); then
+              break
+            fi
+            [ "${attempt}" -lt 3 ] || exit 1
+            echo "::warning::cbdinocluster allocate attempt ${attempt}/3 failed; retrying in 10 s"
+            sleep 10
+          done
           CONNECTION_STRING=$(cbdinocluster -v connstr "${CLUSTER_ID}")
           cbdinocluster -v buckets add "${CLUSTER_ID}" default --ram-quota-mb=100 --flush-enabled=true --num-replicas=1
           cbdinocluster -v buckets load-sample "${CLUSTER_ID}" travel-sample
@@ -1068,7 +1103,7 @@ jobs:
       - name: Test
         timeout-minutes: 60
         env:
-          TEST_SERVER_VERSION: "${{ matrix.server }}"
+          TEST_SERVER_VERSION: "${{ steps.resolve-server.outputs.version }}"
           TEST_LOG_LEVEL: trace
           TEST_BUCKET: default
           TEST_USE_WAN_DEVELOPMENT_PROFILE: true
@@ -1078,11 +1113,11 @@ jobs:
           ruby ./bin/test.rb
       - name: Collect server logs
         timeout-minutes: 15
-        if: failure()
+        if: failure() && env.CLUSTER_ID != ''
         run: |
           cbdinocluster -v collect-logs "$CLUSTER_ID" ./logs
       - name: Upload logs
-        if: failure()
+        if: failure() && env.CLUSTER_ID != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.os }}-${{ matrix.php }}-${{ matrix.ts }}-${{ matrix.server }}-logs
