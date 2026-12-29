@@ -59,6 +59,28 @@ def run(*args)
   system(*args) || abort("command returned non-zero status (#{$CHILD_STATUS}): #{args.join(' ')}")
 end
 
+def download_file(url, destination, attempts: 5)
+  FileUtils.mkdir_p(File.dirname(destination))
+  tmp = "#{destination}.tmp.#{Process.pid}"
+  delay = 2
+  attempts.times do |attempt|
+    FileUtils.rm_f(tmp)
+    cmd = ["curl", "-fsSL", "--connect-timeout", "15", "--max-time", "120", "-o", tmp, url]
+    puts
+    pp cmd
+    if system(*cmd)
+      FileUtils.mv(tmp, destination)
+      return
+    end
+    FileUtils.rm_f(tmp)
+    abort("failed to download #{url} after #{attempts} attempts (#{$CHILD_STATUS})") if attempt + 1 >= attempts
+
+    warn "download failed (attempt #{attempt + 1}/#{attempts}); retrying in #{delay}s"
+    sleep(delay)
+    delay *= 2
+  end
+end
+
 def capture(*args)
   puts
   args.flatten.compact!
@@ -128,8 +150,7 @@ unless File.file?(caves_binary)
                    arch: RbConfig::CONFIG["arch"]))
     end
   caves_url = "https://github.com/couchbaselabs/gocaves/releases/download/#{caves_version}/#{basename}"
-  FileUtils.mkdir_p(File.dirname(caves_binary))
-  run("curl -L -o #{caves_binary.shellescape} #{caves_url}")
+  download_file(caves_url, caves_binary)
   run("chmod a+x #{caves_binary.shellescape}") unless windows?
 end
 
@@ -137,8 +158,7 @@ php_unit_phar = File.join(build_root, "phpunit.phar")
 unless File.file?(php_unit_phar)
   php_unit_version = "10.5.38"
   php_unit_url = "https://phar.phpunit.de/phpunit-#{php_unit_version}.phar"
-  FileUtils.mkdir_p(File.dirname(php_unit_phar))
-  run("curl -L -o #{php_unit_phar.shellescape} #{php_unit_url}")
+  download_file(php_unit_url, php_unit_phar)
 end
 
 module_location_candidates = []
