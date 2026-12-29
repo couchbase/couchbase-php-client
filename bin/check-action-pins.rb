@@ -88,30 +88,39 @@ end
 
 def version(tag) = Gem::Version.new(tag.delete_prefix("v"))
 
-# Values of `uses:` keys anywhere in the document. A key written as an alias is resolved to the
-# node it names, so its value is checked like any other. An alias as the value fails the check. A
-# reused anchor needs nothing more: its `uses:` node is checked where the anchor is defined.
-def uses_nodes(node, found = [], anchors = {})
-  anchors[node.anchor] = node if !node.is_a?(Psych::Nodes::Alias) && node.respond_to?(:anchor) && node.anchor
+# Anchor name => anchored node, anywhere in the document, and the nodes that define a name again.
+# An alias names the nearest definition before it, which the map does not keep, so a redefinition
+# fails the check.
+def anchors(node, found = {}, redefined = [])
+  return [found, redefined] unless node.is_a?(Psych::Nodes::Node)
+
+  # An alias carries the name of the anchor it refers to; only the anchored node defines it.
+  if node.respond_to?(:anchor) && node.anchor && !node.is_a?(Psych::Nodes::Alias)
+    redefined << node if found.key?(node.anchor)
+    found[node.anchor] = node
+  end
+  node.children&.each { |child| anchors(child, found, redefined) }
+  [found, redefined]
+end
+
+# Values of `uses:` keys anywhere in the document, with an alias, as key or value, replaced by the
+# node it names. A value that is not a scalar is returned as is, and fails the pin check.
+def uses_nodes(node, aliases, found = [])
   case node
   when Psych::Nodes::Mapping
     node.children.each_slice(2) do |key, value|
-      uses_nodes(key, found, anchors)
-      key = anchors[key.anchor] if key.is_a?(Psych::Nodes::Alias)
-      found << value if key.is_a?(Psych::Nodes::Scalar) && key.value == "uses"
-      uses_nodes(value, found, anchors)
+      key = deref(key, aliases)
+      found << deref(value, aliases) if key.is_a?(Psych::Nodes::Scalar) && key.value == "uses"
+      uses_nodes(value, aliases, found)
     end
   when Psych::Nodes::Node
-    node.children&.each { |child| uses_nodes(child, found, anchors) }
+    node.children&.each { |child| uses_nodes(child, aliases, found) }
   end
   found
 end
 
-def child(mapping, name)
-  return unless mapping.is_a?(Psych::Nodes::Mapping)
-
-  mapping.children.each_slice(2).find { |key, _| key.is_a?(Psych::Nodes::Scalar) && key.value == name }&.last
-end
+# The node an alias names; any other node as is.
+def deref(node, aliases) = node.is_a?(Psych::Nodes::Alias) ? aliases.fetch(node.anchor, node) : node
 
 # Images of `jobs.<id>.container` and `jobs.<id>.services.<id>`, in the string
 # form or as their `image:`, and the MATRIX_IMAGE_KEYS values of
@@ -180,12 +189,17 @@ images = []
 refs = FILES.flat_map do |file|
   lines = File.readlines(file)
   document = Psych.parse_file(file)
+  aliases, redefined = anchors(document)
+  redefined.each do |node|
+    annotate("error", [Ref.new(file, node.start_line + 1)], "Redefined anchor",
+             "&#{node.anchor} is defined more than once, so its aliases cannot be checked")
+  end
   image_values(Psych.safe_load(File.read(file), aliases: true)).each do |value|
     value = "(not a string)" unless value.is_a?(String)
     line = lines.index { |text| text.include?(value) }
     images << Ref.new(file, line ? line + 1 : 1, value)
   end
-  uses_nodes(document).map do |node|
+  uses_nodes(document, aliases).map do |node|
     # The comment after the value when it is one word, as in "# v1.2.3"; nil otherwise.
     comment = lines[node.end_line].to_s[/\A[^#]*\S\s+#\s*(\S+)\s*\z/, 1]
     Ref.new(file, node.start_line + 1, node.is_a?(Psych::Nodes::Scalar) ? node.value : "(not a string)", comment)
@@ -238,17 +252,20 @@ pinned.group_by { |ref| PINNED.match(ref.ref)[:repo] }.each do |repo, repo_refs|
         end
       end
     else
+      # A tag that is not a version number must still point at the pinned commit; only a branch
+      # may move on.
+      _, tag_err = gh("api", "repos/#{repo}/git/ref/tags/#{comment}", "--jq", ".ref")
+      if tag_err && !tag_err.include?("HTTP 404")
+        annotate("error", group, "Action not checked", "#{repo}@#{comment}: #{tag_err}")
+        next
+      end
       out, err = gh("api", "repos/#{repo}/commits/#{comment}", "--jq", ".sha")
       if err
         annotate("error", group, "Action not checked", "#{repo}@#{comment}: #{err}")
+      elsif out.strip != sha && tag_err.nil?
+        annotate("error", group, "Moved tag", "#{repo} #{comment} points at #{out.strip}, pinned #{sha}")
       elsif out.strip != sha
-        # a branch moves by design; a tag that moved is a mismatch
-        _, branch_err = gh("api", "repos/#{repo}/branches/#{comment}", "--jq", ".name")
-        if branch_err
-          annotate("error", group, "Moved tag", "#{repo} #{comment} points at #{out.strip}, pinned #{sha}")
-        else
-          annotate("warning", group, "Moved branch", "#{repo} #{comment} is at #{out.strip}, pinned #{sha}")
-        end
+        annotate("warning", group, "Moved branch", "#{repo} #{comment} is at #{out.strip}, pinned #{sha}")
       end
     end
   end
