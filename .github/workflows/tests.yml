@@ -1122,6 +1122,7 @@ jobs:
           - zts
         # Aliases from couchbaselabs/cb-alias, resolved to a server version at run time.
         server:
+          - 8.5-stable
           - 8.0-release
           - 7.6-release
           - 7.2-release
