@@ -32,6 +32,8 @@ jobs:
         run: ruby bin/check-action-pins.rb
       - name: Verify resolve-cb-alias action against mock server
         run: ruby .github/actions/resolve-cb-alias/resolve.rb --self-test
+      - name: Self-test PR FIT performer script
+        run: ruby bin/fit-performer-pr.rb --self-test
 
   zizmor:
     runs-on: ubuntu-24.04
