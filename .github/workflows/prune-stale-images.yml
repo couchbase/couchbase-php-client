@@ -30,6 +30,6 @@ jobs:
           package: php-fit-performer
           older-than: 7 days
           use-regex: true
-          delete-tags: ^(refs|sha)-.*$
+          delete-tags: ^((refs|sha)-.*|PCBC-[0-9]+)$
           delete-untagged: true
           validate: true
